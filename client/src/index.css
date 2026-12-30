@@ -691,7 +691,9 @@ button.notif-item{cursor:pointer}
 .tribe-send-btn:disabled{opacity:.4;cursor:not-allowed}
 .msg-row{display:flex;gap:10px;align-items:flex-end}
 .msg-row.msg-me{flex-direction:row-reverse}
-.msg-row.msg-bot .msg-bubble{background:linear-gradient(135deg,#ede9fe,#c7d2fe);border:1px solid #c7d2fe;font-style:italic}
+.msg-row.msg-bot{align-items:flex-start}
+.msg-row.msg-bot .msg-body{min-width:0}
+.msg-row.msg-bot .chatbot-msg{max-width:100%;overflow-x:auto;overflow-wrap:anywhere}
 .msg-av{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.68rem;flex-shrink:0}
 .msg-body{max-width:75%;display:flex;flex-direction:column;gap:2px}
 .msg-meta{display:flex;align-items:center;gap:6px;margin-bottom:2px}

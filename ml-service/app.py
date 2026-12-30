@@ -1,26 +1,33 @@
 import os
 import hmac
+import json
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-import joblib
 import numpy as np
 import pandas as pd
 from flask import Flask, request, jsonify
 from sqlalchemy import create_engine, text
 
 from ml_features import (
+    CLASS_NAMES,
     FEATURE_COLUMNS,
-    add_ml_features,
-    display_technicals,
-    latest_feature_row,
-    missing_feature_columns,
-    normalize_ohlcv,
+    MIN_BARS,
+    SWING_COLUMNS,
+    direction_probabilities,
+    load_history,
+    market_date,
+    market_volatility,
+    normalize_database_url,
+    predicted_log_volatility,
     prepare_ohlcv_history,
+    stock_features,
+    swing_level,
+    swing_pct,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -41,27 +48,14 @@ def require_internal_key():
             return jsonify({"error": "Unauthorized"}), 401
 
 # ── Model loading ──────────────────────────────────────────────────────────────
-MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "xgboost_stock_model.pkl")
+MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "model.json")
 model = None
-model_bundle = None
-if os.path.exists(MODEL_PATH):
-    try:
-        loaded = joblib.load(MODEL_PATH)
-        if isinstance(loaded, dict) and "model" in loaded:
-            model_bundle = loaded
-            model = loaded["model"]
-            logger.info(
-                "XGBoost bundle v%s loaded (%d features)",
-                loaded.get("version", "?"),
-                len(loaded.get("feature_columns", FEATURE_COLUMNS)),
-            )
-        else:
-            model = loaded
-            logger.warning("Legacy model pickle — retrain with train_model.py for v2 features")
-    except Exception as e:
-        logger.warning("Could not load XGBoost model: %s", e)
-else:
-    logger.warning("Model file not found at %s — using heuristic predictions", MODEL_PATH)
+try:
+    with open(MODEL_PATH) as f:
+        model = json.load(f)
+    logger.info("Model %s loaded", model["model_version"])
+except Exception as e:
+    logger.warning("No model (%s): /predict and /optimize will return errors", e)
 
 # ── FinBERT loading (lazy) ─────────────────────────────────────────────────────
 finbert_pipeline = None
@@ -89,18 +83,7 @@ def get_finbert():
     return finbert_pipeline
 
 # ── Database ───────────────────────────────────────────────────────────────────
-def _normalize_database_url(url: str) -> str:
-    """Strip quotes from .env and require SSL for Render Postgres from local/dev."""
-    url = (url or "").strip().strip('"').strip("'")
-    if not url:
-        return ""
-    if "render.com" in url and "sslmode=" not in url:
-        sep = "&" if "?" in url else "?"
-        url = f"{url}{sep}sslmode=require"
-    return url
-
-
-DATABASE_URL = _normalize_database_url(os.environ.get("DATABASE_URL", ""))
+DATABASE_URL = normalize_database_url(os.environ.get("DATABASE_URL", ""))
 db_engine = None
 if DATABASE_URL:
     try:
@@ -113,7 +96,7 @@ if DATABASE_URL:
         db_engine = None
 else:
     logger.warning(
-        "DATABASE_URL not set — put it in ml-service/.env or export it; /predict uses yfinance only"
+        "DATABASE_URL not set: put it in ml-service/.env or export it; /predict needs stored history"
     )
 
 
@@ -124,15 +107,17 @@ def load_close_panel(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
     safe = [str(t) for t in tickers if t and isinstance(t, str)]
     if len(safe) < 1:
         return pd.DataFrame()
-    since = datetime.utcnow() - timedelta(days=lookback_days)
+    until = market_date() + timedelta(days=1)
+    since = until - timedelta(days=lookback_days)
     placeholders = ", ".join(":" + f"t{i}" for i in range(len(safe)))
     params = {f"t{i}": safe[i] for i in range(len(safe))}
     params["since"] = since
+    params["until"] = until
     query = text(f"""
         SELECT s.ticker AS ticker, sh.date AS d, sh.close AS close
         FROM "StockHistory" sh
         JOIN "Stock" s ON s.id = sh."stockId"
-        WHERE s.ticker IN ({placeholders}) AND sh.date >= :since
+        WHERE s.ticker IN ({placeholders}) AND sh.date >= :since AND sh.date < :until
         ORDER BY sh.date ASC
     """)
     try:
@@ -144,45 +129,9 @@ def load_close_panel(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows, columns=["ticker", "d", "close"])
-    df["d"] = pd.to_datetime(df["d"])
-    wide = df.pivot(index="d", columns="ticker", values="close")
-    return wide.sort_index().ffill()
-
-
-def get_stock_history(ticker: str, days: int = 90) -> pd.DataFrame:
-    """Fetch OHLCV from Postgres StockHistory, fallback to yfinance."""
-    if db_engine:
-        try:
-            since = datetime.utcnow() - timedelta(days=days)
-            query = text("""
-                SELECT sh.date, sh.open, sh.high, sh.low, sh.close, sh.volume
-                FROM "StockHistory" sh
-                JOIN "Stock" s ON s.id = sh."stockId"
-                WHERE s.ticker = :ticker AND sh.date >= :since
-                ORDER BY sh.date ASC
-                LIMIT 800
-            """)
-            with db_engine.connect() as conn:
-                rows = conn.execute(query, {"ticker": ticker, "since": since}).fetchall()
-            if rows:
-                df = pd.DataFrame(rows, columns=["Date", "Open", "High", "Low", "Close", "Volume"])
-                df["Date"] = pd.to_datetime(df["Date"])
-                df.set_index("Date", inplace=True)
-                return prepare_ohlcv_history(df)
-        except Exception as e:
-            logger.warning("DB history fetch failed for %s: %s", ticker, e)
-
-    # Fallback: yfinance
-    try:
-        import yfinance as yf
-        stock = yf.Ticker(ticker)
-        df = stock.history(period="3mo")
-        if not df.empty:
-            return df
-    except Exception as e:
-        logger.warning("yfinance fallback failed for %s: %s", ticker, e)
-
-    return pd.DataFrame()
+    # one row per calendar day: imports store different times of day for the same date
+    df["d"] = pd.to_datetime(df["d"]).dt.normalize()
+    return df.pivot_table(index="d", columns="ticker", values="close", aggfunc="last").sort_index()
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
@@ -193,240 +142,147 @@ def health():
         "status": "ok",
         "service": "ml-service",
         "model_loaded": model is not None,
-        "model_version": model_bundle.get("version") if model_bundle else (1 if model else None),
-        "feature_columns": model_bundle.get("feature_columns", FEATURE_COLUMNS) if model_bundle else FEATURE_COLUMNS,
-        "model_path": MODEL_PATH,
+        "model_version": model["model_version"] if model else None,
+        "feature_columns": FEATURE_COLUMNS,
         "model_file_exists": os.path.exists(MODEL_PATH),
         "database_connected": db_engine is not None,
         "finbert_disabled": os.environ.get("DISABLE_FINBERT", "").lower() in ("1", "true", "yes"),
         "finbert_loaded": finbert_pipeline is not None,
         "hint": (
-            "POST /predict and check model_used:true for live XGBoost signals. "
-            "If model_loaded is false, run train_model.py (needs StockHistory in DB) and redeploy ml-service."
+            "POST /predict needs the model and stored StockHistory. "
+            "If model_loaded is false, run train_model.py and redeploy ml-service."
         ),
     })
 
 
-def compute_signal(ticker: str, *, require_model: bool = False) -> dict:
-    """XGBoost + technicals on DB OHLCV. Used by /predict and /optimize (no random mocks)."""
-    if require_model and model is None:
-        raise RuntimeError("XGBoost model not loaded — cannot run ML portfolio optimization")
+# /predict refuses history that would give a confident answer about the wrong period.
+# Over 2016-2026 on 24 stocks, 60 bars never spanned more than 95 days and bars were never
+# more than 5 days apart, so both limits leave room for long holidays.
+MAX_SPAN_DAYS = 120  # calendar days covered by the last 60 bars
+MAX_STALE_DAYS = 10  # calendar days from the last bar to the market date
+MIN_PRICE_CHANGES = 10  # days the close changed among the last 20 bars (lowest seen: 16)
 
-    df = get_stock_history(ticker, days=380)
-    if df.empty or len(df) < 60:
-        raise ValueError(f"Insufficient history for {ticker}")
 
-    feat_row = latest_feature_row(df)
-    tech = display_technicals(df)
-    enriched = add_ml_features(prepare_ohlcv_history(df))
-    latest = enriched.iloc[-1]
-    rsi = float(latest["rsi"])
-    macd = float(latest["macd"])
-    macd_signal = float(latest["macd_signal"])
+def history_problem(bars: pd.DataFrame) -> str | None:
+    """Why these cleaned bars (at least 60, indexed by date) cannot be used, or None."""
+    last = bars.index[-1].date()
+    if (market_date() - last).days > MAX_STALE_DAYS:
+        return f"prices stop on {last}, more than {MAX_STALE_DAYS} days behind the market date"
+    if (last - bars.index[-MIN_BARS].date()).days > MAX_SPAN_DAYS:
+        return f"the last {MIN_BARS} trading days have large gaps (over {MAX_SPAN_DAYS} calendar days)"
+    if (bars["close"].tail(20).diff().iloc[1:] != 0).sum() < MIN_PRICE_CHANGES:
+        return "the price has barely moved in the last 20 trading days"
+    return None
 
-    buy_prob = None
-    model_used = False
 
-    if model is not None and feat_row is not None:
-        cols = model_bundle.get("feature_columns", FEATURE_COLUMNS) if model_bundle else FEATURE_COLUMNS
-        features = pd.DataFrame([feat_row[cols].astype(float)])
-        probs = model.predict_proba(features)[0]
-        num_class = model_bundle.get("num_class", 2) if model_bundle else 2
+class Unavailable(RuntimeError):
+    """The model or the database is missing."""
 
-        if num_class == 3:
-            # 3-class: index 0=SELL, 1=HOLD, 2=BUY
-            sell_prob = float(probs[0])
-            hold_prob = float(probs[1])
-            buy_prob  = float(probs[2])
-            # Small BUY bias for platform UX — nudges borderline decisions toward BUY.
-            # Tunable via ML_BUY_BIAS env var. buy_prob in response stays unbiased.
-            buy_bias  = float(os.environ.get("ML_BUY_BIAS", "0.04"))
-            biased    = np.array([sell_prob, hold_prob, buy_prob + buy_bias])
-            pred_idx  = int(np.argmax(biased))
-            verdict   = ["SELL", "HOLD", "BUY"][pred_idx]
-            pred_prob = float(probs[pred_idx])  # unbiased prob for confidence
-            # Confidence: 50 at random (1/3) → 95 at certain (1.0)
-            confidence = int(50 + min(45, (pred_prob - 1/3) / (2/3) * 45))
-            # If bias pushed a BUY verdict but model confidence is sub-random, show HOLD
-            if verdict == "BUY" and confidence < 50:
-                verdict = "HOLD"
-        else:
-            # Legacy binary model fallback
-            buy_prob = float(probs[1])
-            verdict = "BUY" if buy_prob > 0.52 else ("SELL" if buy_prob < 0.42 else "HOLD")
-            if verdict == "BUY":
-                confidence = int(50 + min(45, (buy_prob - 0.52) / 0.48 * 45))
-            elif verdict == "SELL":
-                confidence = int(50 + min(45, (0.42 - buy_prob) / 0.42 * 45))
-            else:
-                confidence = int(round(buy_prob * 100))
-        model_used = True
-    else:
-        if model is not None and feat_row is None:
-            missing = missing_feature_columns(df)
-            logger.warning(
-                "Model loaded but features incomplete for %s — using heuristics (missing on latest bar: %s)",
-                ticker,
-                ", ".join(missing) if missing else "unknown",
-            )
-        close = float(latest["close"])
-        sma50 = float(latest["sma_50"])
-        score = 0
-        if rsi < 30:  # standard oversold threshold (was 40 — too aggressive)
-            score += 1
-        elif rsi > 70:
-            score -= 1
-        if macd > macd_signal:
-            score += 1
-        else:
-            score -= 1
-        if close > sma50:
-            score += 1
-        confidence = min(90, max(50, 65 + score * 8))
-        verdict = "BUY" if score >= 1 else ("SELL" if score <= -1 else "HOLD")
-        buy_prob = 0.55 if verdict == "BUY" else (0.45 if verdict == "SELL" else 0.5)
 
-    # Extract extra indicator values from the enriched row for reasoning
-    adx_val       = float(latest.get("adx",       20.0))
-    stoch_k_val   = float(latest.get("stoch_k",   50.0))
-    vol_ratio_val = float(latest.get("vol_ratio",  1.0))
-    dist_sma20_val= float(latest.get("dist_sma20", 0.0))
-    close_val     = float(latest.get("close",      0.0))
-    sma50_val     = float(latest.get("sma_50",     close_val))
+def compute_signal(ticker: str) -> dict:
+    """Prediction from stored history. Never guesses."""
+    if model is None:
+        raise Unavailable("No model is loaded")
+    if db_engine is None:
+        raise Unavailable("No database: stored price history is not available")
 
-    # ---- Rich, data-driven reasoning ----------------------------------------
-    reasoning_parts = []
+    history = load_history(db_engine, ticker=ticker)
+    bars = prepare_ohlcv_history(history)
+    if len(bars) < MIN_BARS:
+        raise ValueError(f"Not enough price history for {ticker}: {len(bars)} usable days, need {MIN_BARS}")
+    problem = history_problem(bars)
+    if problem:
+        raise ValueError(f"No prediction for {ticker}: {problem}")
 
-    # 1. Model signal summary
-    if model_used:
-        horizon = model_bundle.get("label_horizon_days", 5) if model_bundle else 5
-        is_3class = (model_bundle or {}).get("num_class", 2) == 3
-        if is_3class:
-            reasoning_parts.append(
-                f"XGBoost {horizon}d model: BUY {buy_prob*100:.0f}% · "
-                f"HOLD {hold_prob*100:.0f}% · SELL {sell_prob*100:.0f}%"
-            )
-        else:
-            reasoning_parts.append(
-                f"XGBoost {horizon}d buy probability {buy_prob*100:.0f}%"
-            )
+    days = stock_features(history)
+    latest = days.iloc[-1].copy()
+    as_of = latest["date"].date()
+    recent = load_history(db_engine, since=as_of - timedelta(days=90), until=as_of)
+    latest["mv"] = market_volatility(recent).get(latest["date"], np.nan)
+    if latest[FEATURE_COLUMNS + SWING_COLUMNS].isna().any():
+        raise ValueError(f"Price history for {ticker} is incomplete on {as_of}")
 
-    # 2. Trend regime via ADX
-    if adx_val >= 30:
-        reasoning_parts.append(f"strong trend (ADX {adx_val:.0f})")
-    elif adx_val >= 20:
-        reasoning_parts.append(f"developing trend (ADX {adx_val:.0f})")
-    else:
-        reasoning_parts.append(f"range-bound / choppy (ADX {adx_val:.0f})")
+    probs = direction_probabilities(model, [latest[FEATURE_COLUMNS]])[0]
+    down, flat, up = (round(float(p), 4) for p in probs)
+    pick = int(np.argmax(probs))
+    call = CLASS_NAMES[pick]
 
-    # 3. RSI zone
-    if rsi < 30:
-        reasoning_parts.append(f"RSI {rsi:.0f} — oversold")
-    elif rsi > 70:
-        reasoning_parts.append(f"RSI {rsi:.0f} — overbought")
-    elif rsi < 45:
-        reasoning_parts.append(f"RSI {rsi:.0f} — mildly weak")
-    elif rsi > 55:
-        reasoning_parts.append(f"RSI {rsi:.0f} — mildly strong")
-    else:
-        reasoning_parts.append(f"RSI {rsi:.0f} — neutral")
-
-    # 4. Stochastic %K (only noteworthy levels)
-    if stoch_k_val <= 20:
-        reasoning_parts.append(f"Stoch %K {stoch_k_val:.0f} — near lows (potential reversal zone)")
-    elif stoch_k_val >= 80:
-        reasoning_parts.append(f"Stoch %K {stoch_k_val:.0f} — near highs (momentum caution)")
-
-    # 5. MACD momentum
-    macd_hist = macd - macd_signal
-    if macd_hist > 0:
-        reasoning_parts.append("MACD histogram positive — bullish momentum")
-    else:
-        reasoning_parts.append("MACD histogram negative — bearish momentum")
-
-    # 6. Volume context
-    if vol_ratio_val >= 1.5:
-        reasoning_parts.append(f"volume {vol_ratio_val:.1f}× above 20-day avg — elevated interest")
-    elif vol_ratio_val <= 0.6:
-        reasoning_parts.append(f"volume thin ({vol_ratio_val:.1f}× avg) — low conviction")
-
-    # 7. Price vs SMA-50
-    dist50_pct = ((close_val - sma50_val) / sma50_val * 100) if sma50_val else 0
-    if dist50_pct > 4:
-        reasoning_parts.append(f"{dist50_pct:.1f}% above SMA-50")
-    elif dist50_pct < -4:
-        reasoning_parts.append(f"{abs(dist50_pct):.1f}% below SMA-50")
-    # -------------------------------------------------------------------------
-
-    is_3class = model_used and (model_bundle or {}).get("num_class", 2) == 3
+    expected = float(swing_pct(predicted_log_volatility(model, [latest[SWING_COLUMNS]])[0]))
+    usual = float(swing_pct(days["fv"].mean()))  # same measure over this stock's own past
+    level = swing_level(model, expected, usual)
 
     return {
-        "ticker":     ticker,
-        "verdict":    verdict,
-        "confidence": confidence,
-        "buy_prob":   round(buy_prob, 4),
-        "sell_prob":  round(sell_prob, 4)  if is_3class else None,
-        "hold_prob":  round(hold_prob, 4)  if is_3class else None,
-        "model_used": model_used,
-        "reasoning":  ". ".join(reasoning_parts) + ".",
+        "ticker": ticker,
+        "as_of": as_of.isoformat(),
+        "direction": {"call": call, "up": up, "flat": flat, "down": down},
+        "swing": {"expected_pct": round(expected, 2), "usual_pct": round(usual, 2), "level": level},
+        "model_version": model["model_version"],
+        # Fields core-api still reads, all from the direction model
+        "verdict": ["SELL", "HOLD", "BUY"][pick],
+        "confidence": int(round(float(probs[pick]) * 100)),
+        "buy_prob": up,
+        "hold_prob": flat,
+        "sell_prob": down,
+        "model_used": True,
+        "reasoning": (
+            f"Expected swing over 5 trading days: about {expected:.1f}%, "
+            f"against {usual:.1f}% usual for this stock ({level}). "
+            f"Direction estimate: up {up:.0%}, flat {flat:.0%}, down {down:.0%}. "
+            "Direction is barely better than guessing. "
+            f"Based on prices up to {as_of.isoformat()}."
+        ),
         "technicals": {
-            **tech,
-            "adx":       round(adx_val, 1),
-            "stoch_k":   round(stoch_k_val, 1),
-            "vol_ratio": round(vol_ratio_val, 2),
-            "dist_sma50_pct": round(dist50_pct, 2),
+            "rsi": round(float(latest["rsi"]), 2),
+            "macd": round(float(latest["macd"]), 4),
+            "close": round(float(latest["close"]), 2),
         },
     }
 
 
-def aligned_price_matrix(tickers: list, lookback_days: int = 730):
-    """Daily closes from Postgres, forward-filled for portfolio math."""
+# A holding may miss this many trading days in a row and keep its last price. Longer holes, and
+# the time before it was listed, drop those dates for every holding. Prices are never back-filled.
+MAX_FILL_DAYS = 5
+
+
+def aligned_price_matrix(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
+    """Daily closes on the dates when every holding has a price."""
     wide = load_close_panel(tickers, lookback_days)
-    available = [t for t in tickers if t in wide.columns]
-    if len(available) < 2:
+    if len(tickers) < 2:
+        raise ValueError("Need at least 2 holdings to optimize")
+    for t in tickers:
+        real = int(wide[t].count()) if t in wide.columns else 0
+        if real < MIN_BARS:
+            raise ValueError(f"Not enough price history for {t}: {real} days, need {MIN_BARS}")
+    prices = wide[tickers].ffill(limit=MAX_FILL_DAYS).dropna()
+    if len(prices) < MIN_BARS:
         raise ValueError(
-            "Need OHLC history for at least 2 holdings in the database. "
-            "Run: docker compose exec core-api npm run import-history"
-        )
-    prices = wide[available].ffill().bfill()
-    prices = prices.loc[prices.notna().any(axis=1)]
-    if len(prices) < 60:
-        raise ValueError(f"Only {len(prices)} trading days overlap — import more history")
-    return prices, available
-
-
-def ml_tilt_expected_returns(mu: pd.Series, signals: dict) -> pd.Series:
-    """Tilt historical expected returns using XGBoost buy probabilities."""
-    strength = float(os.environ.get("OPTIMIZE_ML_TILT", "0.35"))
-    tilted = mu.copy()
-    for t in tilted.index:
-        sig = signals.get(t)
-        if not sig:
-            continue
-        bp = float(sig.get("buy_prob", 0.5))
-        factor = 1.0 + strength * (2.0 * (bp - 0.5))
-        tilted[t] = float(tilted[t]) * factor
-    return tilted
+            f"The holdings {', '.join(tickers)} share only {len(prices)} days of prices, need {MIN_BARS}")
+    return prices
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
-    data = request.json or {}
-    ticker = data.get("ticker", "RELIANCE.NS")
+    data = request.get_json(silent=True)
+    ticker = data.get("ticker") if isinstance(data, dict) else None
+    if not isinstance(ticker, str) or not ticker.strip():
+        return jsonify({"error": "ticker must be a non-empty string"}), 400
 
     try:
-        return jsonify(compute_signal(ticker, require_model=False))
-    except Exception as e:
-        logger.warning("Predict error for %s: %s", ticker, e)
+        return jsonify(compute_signal(ticker))
+    except ValueError as e:
         return jsonify({"error": str(e), "ticker": ticker}), 422
+    except Unavailable as e:
+        return jsonify({"error": str(e), "ticker": ticker}), 503
+    except Exception as e:
+        logger.error("Predict failed for %s: %s", ticker, e, exc_info=True)
+        return jsonify({"error": "Prediction failed", "ticker": ticker}), 500
 
 
 @app.route("/optimize", methods=["POST"])
 def optimize():
     """
-    ML + quant portfolio optimization:
+    Portfolio optimization from price history only (no prediction model):
     - Historical returns & Ledoit-Wolf covariance from Postgres OHLCV (~2y)
-    - Expected returns tilted by XGBoost buy probability per holding
     - PyPortfolioOpt max-Sharpe (min-volatility fallback if numerically unstable)
     """
     data = request.json or {}
@@ -434,12 +290,6 @@ def optimize():
 
     if not holdings:
         return jsonify({"optimizedPortfolio": [], "mode": "no_holdings"})
-
-    if model is None:
-        return jsonify({
-            "error": "XGBoost model not loaded in ml-service. Rebuild the ml-service image.",
-            "optimizedPortfolio": [],
-        }), 503
 
     if not db_engine:
         return jsonify({
@@ -454,14 +304,9 @@ def optimize():
         from pypfopt import EfficientFrontier, expected_returns
         from pypfopt.risk_models import CovarianceShrinkage
 
-        prices, available = aligned_price_matrix(tickers, lookback_days=730)
+        prices = aligned_price_matrix(tickers, lookback_days=730)
 
-        signals = {}
-        for t in available:
-            signals[t] = compute_signal(t, require_model=True)
-
-        mu_hist = expected_returns.mean_historical_return(prices, frequency=252)
-        mu = ml_tilt_expected_returns(mu_hist, signals)
+        mu = expected_returns.mean_historical_return(prices, frequency=252)
         S = CovarianceShrinkage(prices, frequency=252).ledoit_wolf()
 
         risk_free = float(os.environ.get("RISK_FREE_RATE", "0.06"))
@@ -487,9 +332,7 @@ def optimize():
             diff = target - cur
             action = "BUY" if diff > 2 else ("SELL" if diff < -2 else "HOLD")
             short = t.replace(".NS", "").replace(".BO", "")
-            sig = signals.get(t, {})
-            bp = sig.get("buy_prob", 0.5)
-            ann_ret = float(mu_hist[t]) if t in mu_hist.index else 0.0
+            ann_ret = float(mu[t]) if t in mu.index else 0.0
             ann_vol = float(np.sqrt(S.loc[t, t])) if t in S.index else 0.0
 
             optimized.append({
@@ -499,18 +342,13 @@ def optimize():
                 "targetAlloc": round(target, 1),
                 "reason": (
                     f"{short}: {opt_method.replace('_', ' ')} target {target:.1f}% (now {cur:.1f}%). "
-                    f"XGBoost {sig.get('verdict', '—')} ({bp * 100:.0f}% buy prob, conf {sig.get('confidence', 0)}%). "
                     f"Hist ann. return {ann_ret * 100:.1f}%, vol {ann_vol * 100:.1f}% from {len(prices)} DB days."
                 ),
-                "mlVerdict": sig.get("verdict"),
-                "mlBuyProb": bp,
-                "mlConfidence": sig.get("confidence"),
             })
 
         return jsonify({
             "optimizedPortfolio": optimized,
-            "mode": "ml_max_sharpe",
-            "modelLoaded": True,
+            "mode": "max_sharpe",
             "optimization": {
                 "method": opt_method,
                 "historyDays": len(prices),

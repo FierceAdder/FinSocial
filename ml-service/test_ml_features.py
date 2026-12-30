@@ -1,8 +1,8 @@
-"""Feature row extraction for /predict."""
+"""Cleaning and feature rows."""
 import numpy as np
 import pandas as pd
 
-from ml_features import latest_feature_row, prepare_ohlcv_history
+from ml_features import FEATURE_COLUMNS, prepare_ohlcv_history, stock_features
 
 
 def _synthetic_ohlcv(n: int = 120) -> pd.DataFrame:
@@ -20,18 +20,16 @@ def _synthetic_ohlcv(n: int = 120) -> pd.DataFrame:
     )
 
 
-def test_latest_feature_row_with_clean_history():
-    row = latest_feature_row(_synthetic_ohlcv())
-    assert row is not None
-    assert row.isna().sum() == 0
+def test_sixty_bars_give_a_complete_row():
+    row = stock_features(_synthetic_ohlcv(60)).iloc[-1]
+    assert row[FEATURE_COLUMNS + ["v5", "k5", "v20", "k20", "v60", "k60"]].notna().all()
 
 
 def test_prepare_ohlcv_drops_invalid_last_bar():
     df = _synthetic_ohlcv()
     # Corrupt last bar: low > close (bad import)
     df.loc[df.index[-1], ["close", "high", "low"]] = [1335.9, 1338.0, 1339.0]
-    row = latest_feature_row(df)
-    assert row is not None
+    assert len(prepare_ohlcv_history(df)) == len(df) - 1
 
 
 def test_prepare_ohlcv_dedupes_dates():

@@ -66,6 +66,18 @@ it('FinBot and forum AI share 20 requests per hour per user', async () => {
   expect((await finbot('u2')).status).toBe(400); // same IP, different user
 });
 
+it('a long forum question is cut to fit the AI service cap, title and tags included', async () => {
+  prisma.forumQuestion.findUnique.mockResolvedValue({
+    title: 't'.repeat(500), body: 'b'.repeat(5000), tags: Array(30).fill('g'.repeat(100)),
+  });
+  const post = jest.spyOn(axios, 'post').mockResolvedValue({ data: { suggestion: 'ok' } });
+  const res = await request(app).post('/api/forum/q1/ai-suggest').set('Authorization', bearer('u3'));
+  expect(res.status).toBe(200);
+  const { questionTitle, questionBody, tags } = post.mock.calls[0][1];
+  expect(questionTitle.length + questionBody.length + tags.join('').length).toBe(2000);
+  expect(tags).toHaveLength(10);
+});
+
 it('internalPost sends the key only when it is set', async () => {
   const post = jest.spyOn(axios, 'post').mockResolvedValue({});
   const before = process.env.INTERNAL_SERVICE_KEY;
