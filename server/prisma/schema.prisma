@@ -99,6 +99,7 @@ model Trade {
   timestamp      DateTime @default(now())
 
   @@index([userId, timestamp])
+  @@index([stockId])
 }
 
 model PortfolioHolding {
@@ -171,6 +172,8 @@ model ForumAnswer {
   votes      Int           @default(0)
   isAccepted Boolean       @default(false)
   createdAt  DateTime      @default(now())
+
+  @@index([questionId])
 }
 
 model ForumVote {
@@ -270,6 +273,7 @@ model Follow {
   createdAt   DateTime @default(now())
 
   @@unique([followerId, followingId])
+  @@index([followingId])
 }
 
 model WatchlistItem {
@@ -281,6 +285,7 @@ model WatchlistItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, stockId])
+  @@index([stockId])
 }
 
 model PriceAlert {

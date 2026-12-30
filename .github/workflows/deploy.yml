@@ -80,7 +80,7 @@ jobs:
 
       - name: Run pytest
         working-directory: ml-service
-        run: pytest test_health.py -v
+        run: pytest -v
 
   test-genai:
     name: Gen-AI Tests
@@ -99,7 +99,7 @@ jobs:
 
       - name: Run pytest
         working-directory: gen-ai-service
-        run: pytest test_health.py -v
+        run: pytest -v
 
   # ─── Build + Push Docker Images ─────────────────────────────────────────────
   build-and-push:
@@ -149,7 +149,7 @@ jobs:
   deploy-client:
     name: Deploy Client → Vercel
     runs-on: ubuntu-latest
-    needs: [test-client]
+    needs: [test-server, test-client, test-ml, test-genai]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 
     steps:

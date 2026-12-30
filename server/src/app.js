@@ -1,3 +1,4 @@
+const { timingSafeEqual } = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
@@ -24,8 +25,21 @@ app.use((req, _res, next) => {
 
 // Prometheus Metrics
 const promBundle = require('express-prom-bundle');
-const metricsMiddleware = promBundle({includeMethod: true, includePath: true});
-app.use(metricsMiddleware);
+app.use(promBundle({ includeMethod: true, includePath: true, autoregister: false }));
+
+// The API is public, so metrics need METRICS_TOKEN as a bearer token.
+app.get('/metrics', async (req, res, next) => {
+  const token = process.env.METRICS_TOKEN;
+  const sent = Buffer.from(req.headers.authorization || '');
+  const want = Buffer.from(`Bearer ${token}`);
+  if (!token || sent.length !== want.length || !timingSafeEqual(sent, want)) return res.sendStatus(404);
+  try {
+    res.set('Content-Type', promBundle.promClient.register.contentType);
+    res.end(await promBundle.promClient.register.metrics());
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Rate limiting — segmented by sensitivity
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many auth attempts' } });

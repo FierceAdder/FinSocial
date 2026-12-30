@@ -4,22 +4,11 @@ set -e
 echo "Generating Prisma client..."
 npx prisma generate
 
-echo "Cleaning up legacy tables if present..."
-node -e "
-const { PrismaClient } = require('@prisma/client');
-const p = new PrismaClient();
-(async () => {
-  try {
-    await p.\$executeRawUnsafe('DROP TABLE IF EXISTS langchain_pg_embedding CASCADE');
-    await p.\$executeRawUnsafe('DROP TABLE IF EXISTS langchain_pg_collection CASCADE');
-    console.log('Legacy langchain tables dropped (if existed)');
-  } catch(e) { console.log('Skip legacy cleanup:', e.message); }
-  await p.\$disconnect();
-})();
-"
-
-echo "Applying database schema..."
-npx prisma db push --skip-generate
+echo "Applying database migrations..."
+if ! node prisma/migrate.js; then
+  echo "Database migration failed, so the server was not started. Nothing was dropped. See the error above." >&2
+  exit 1
+fi
 
 echo "Ensuring default tribe channels (no Render Shell / seed required)..."
 node -e "
