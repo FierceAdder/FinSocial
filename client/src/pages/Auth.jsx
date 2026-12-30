@@ -6,7 +6,8 @@ import apiClient from '../api/client';
 import { APP_BASE } from '../constants/routes';
 
 const Auth = () => {
-  const [tab, setTab] = useState('login');
+  // The landing page's sign-up buttons link to /auth?tab=register.
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'register' ? 'register' : 'login'));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null); // { message, field? }
   const navigate = useNavigate();

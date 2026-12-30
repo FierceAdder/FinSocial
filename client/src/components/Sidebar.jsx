@@ -1,9 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import useStore from '../store';
 import { useLogout } from '../hooks/useLogout';
-import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle, Megaphone } from 'lucide-react';
+import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle, EyeOff, Megaphone } from 'lucide-react';
 import { APP_BASE } from '../constants/routes';
 import MarketDate from './MarketDate';
+import MentorBadge from './MentorBadge';
 
 
 const Sidebar = ({ onNotifClick, mobileOpen }) => {
@@ -14,6 +15,7 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
 
   const navItems = [
     { to: APP_BASE, icon: <Home size={18} />, label: 'Home' },
+    { to: `${APP_BASE}/replay`, icon: <EyeOff size={18} />, label: 'Blind Replay' },
     { to: `${APP_BASE}/tribe`, icon: <Users size={18} />, label: 'Tribe Rooms' },
     { to: `${APP_BASE}/forum`, icon: <MessageSquare size={18} />, label: 'Q&A Forum' },
     { to: `${APP_BASE}/portfolio`, icon: <Briefcase size={18} />, label: 'Portfolio' },
@@ -70,9 +72,8 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
           <div className="profile-meta">
             <strong>
               {user.firstName} {user.lastName}
-              {user.isVerified && <span className="verified-badge" title="Verified Trader">✓</span>}
             </strong>
-            <span>{user.isVerified ? 'Verified Trader' : user.experienceLevel === 'advanced' ? 'Advanced' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
+            <span>{user.isVerified ? <MentorBadge /> : user.experienceLevel === 'advanced' ? 'Advanced' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
           </div>
           <button
             className="logout-btn"

@@ -92,6 +92,7 @@ it('checks the database on firing, so a reply it never heard about still cancels
   expect(axios.post).not.toHaveBeenCalled();
   expect(mockDb.chatMessage.count.mock.calls[0][0].where).toMatchObject({
     isBot: false,
+    roundId: null, // a round card is not a reply
     OR: [{ userId: { not: 'u1' } }, { content: { contains: '@finbot', mode: 'insensitive' } }],
   });
 });

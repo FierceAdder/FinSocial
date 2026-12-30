@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../utils/prisma');
-const { nextRound, publicRound, reveal, scoreCalls } = require('../services/roundService');
+const { nextRound, publicRound, reveal } = require('../services/roundService');
+const { scoreFor } = require('../services/standings');
 
 const idSchema = z.uuid();
 const callSchema = z.object({
@@ -8,9 +9,10 @@ const callSchema = z.object({
   reason: z.string({ error: 'reason must be text' })
     .trim()
     .max(280, 'reason must be 280 characters or fewer')
-    .refine((r) => !r.includes('\0'), 'reason has a character that cannot be saved')
+    .refine((r) => !r.includes('\0') && r.isWellFormed(), 'reason has a character that cannot be saved')
     .nullish()
     .transform((r) => r || null),
+  channelId: z.uuid({ error: 'channelId is not a room id' }).optional(), // sent by a Tribe room's card
 });
 
 const notFound = (res) => res.status(404).json({ error: 'Round not found' });
@@ -45,27 +47,33 @@ exports.get = async (req, res) => {
 exports.call = async (req, res) => {
   const parsed = callSchema.safeParse(req.body || {});
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const user = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { id: true } });
+  if (!user) return res.status(401).json({ error: 'Unauthorized: Invalid token' });
   const round = await findRound(req.params.id);
   if (!round) return notFound(res);
 
-  const { direction, reason } = parsed.data;
+  const { direction, reason, channelId } = parsed.data;
+  // Counts towards a room only when that room really has this round.
+  const fromRoom = channelId
+    && await prisma.chatMessage.findFirst({ where: { channelId, roundId: round.id }, select: { id: true } });
   let mine;
   try {
     mine = await prisma.roundCall.create({
-      data: { roundId: round.id, userId: req.user.userId, direction, reason, correct: direction === round.outcome },
+      data: {
+        roundId: round.id, userId: req.user.userId, direction, reason, correct: direction === round.outcome,
+        ...(fromRoom && { channelId }),
+      },
     });
   } catch (error) {
     // The unique index decides between two calls at the same moment.
     if (error.code === 'P2002') return res.status(409).json({ error: 'You have already called this round.' });
     throw error;
   }
+  // No direction, name or reason: people who have not called are listening too.
+  if (fromRoom) global.io?.to(channelId).emit('tribe:round_call', { roundId: round.id });
   res.json(await reveal(round, mine));
 };
 
 exports.me = async (req, res) => {
-  const calls = await prisma.roundCall.findMany({
-    where: { userId: req.user.userId },
-    select: { correct: true, round: { select: { outcome: true } } },
-  });
-  res.json(scoreCalls(calls.map((c) => ({ correct: c.correct, outcome: c.round.outcome }))));
+  res.json(await scoreFor(req.user.userId));
 };

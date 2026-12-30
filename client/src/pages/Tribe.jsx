@@ -13,6 +13,9 @@ import { useSocket } from '../hooks/useSocket';
 import { sendChatMessage } from '../utils/sendChatMessage';
 import TribePollCard from '../components/TribePollCard';
 import FinBotMessage from '../components/FinBotMessage';
+import RoundCard from '../components/RoundCard';
+import { displayName } from '../utils/displayName';
+import MentorBadge from '../components/MentorBadge';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -55,6 +58,7 @@ const Tribe = () => {
   const [sendError, setSendError] = useState(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const [finbotWriting, setFinbotWriting] = useState(false);
+  const [startingRound, setStartingRound] = useState(false);
   const [pollModal, setPollModal] = useState(false);
   const [pollQ, setPollQ] = useState('');
   const [pollOptions, setPollOptions] = useState('');
@@ -332,6 +336,19 @@ const Tribe = () => {
     }
   };
 
+  const handleStartRound = async () => {
+    const roomId = currentChannel.id;
+    setStartingRound(true);
+    setSendError(null);
+    try {
+      const { data } = await apiClient.post(`/tribe/channels/${roomId}/rounds`);
+      if (channelIdRef.current === roomId) mergeAnnouncement(data.message);
+    } catch (err) {
+      if (channelIdRef.current === roomId) setSendError(err.response?.data?.error || 'Could not start a round. Please try again.');
+    }
+    setStartingRound(false);
+  };
+
   const initials = (u) => {
     if (!u) return '?';
     return ((u.firstName?.[0] || '') + (u.lastName?.[0] || '')).toUpperCase();
@@ -415,6 +432,11 @@ const Tribe = () => {
                 📊 Create Poll
               </button>
             )}
+            {currentChannel && (
+              <button type="button" className="btn btn-sm" onClick={handleStartRound} disabled={startingRound}>
+                {startingRound ? 'Starting…' : 'Start a round'}
+              </button>
+            )}
           </div>
           
           <div className="tribe-messages">
@@ -441,9 +463,7 @@ const Tribe = () => {
 
                 const msgUser = msg.user;
                 const isMe = msgUser?.id === user?.id || msg.userId === user?.id;
-                const fullName = msgUser ? `${msgUser.firstName || ''} ${msgUser.lastName || ''}`.trim() : 'User';
-                // Nobody gets to sign their messages as the bot.
-                const name = /fin\W*bot/i.test(fullName) ? 'Member' : fullName;
+                const name = displayName(msgUser);
                 const verified = msgUser?.isVerified;
                 const showPollCard = Boolean(msg.pollId && msg.poll);
                 const pollCountsRaw = pollCountOverrides[msg.pollId] ?? tallyFromVotes(msg.poll?.options, msg.poll?.votes);
@@ -459,8 +479,8 @@ const Tribe = () => {
                             <>
                               <div className="msg-meta">
                                 <span className="msg-sender">
-                                  {name || 'User'}
-                                  {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                  {name}
+                                  {verified && <MentorBadge />}
                                 </span>
                                 <span className="msg-time">{formatTime(msg.timestamp)}</span>
                               </div>
@@ -495,15 +515,21 @@ const Tribe = () => {
                           {!isMe && (
                             <div className="msg-meta">
                               <span className="msg-sender">
-                                {name || 'User'}
-                                {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                {name}
+                                {verified && <MentorBadge />}
                               </span>
                               <span className="msg-time">{formatTime(msg.timestamp)}</span>
                             </div>
                           )}
-                          <div className={`msg-bubble ${isMe ? 'mine' : ''}`}>
-                            {msg.content}
-                          </div>
+                          {msg.roundId ? (
+                            <div className="msg-bubble round-bubble">
+                              <RoundCard roundId={msg.roundId} channelId={msg.channelId} socket={socket} />
+                            </div>
+                          ) : (
+                            <div className={`msg-bubble ${isMe ? 'mine' : ''}`}>
+                              {msg.content}
+                            </div>
+                          )}
                           {isMe && <div className="msg-time-me">{formatTime(msg.timestamp)}</div>}
                         </>
                       )}
