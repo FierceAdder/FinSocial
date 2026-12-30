@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { UserCheck, UserPlus, TrendingUp, BarChart2, Award, ArrowLeft, Pencil, X } from 'lucide-react';
+import { UserCheck, UserPlus, TrendingUp, BarChart2, Award, ArrowLeft, Pencil } from 'lucide-react';
 import apiClient from '../api/client';
 import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 import MentorBadge from '../components/MentorBadge';
+import Modal from '../components/Modal';
 
 /* ── helpers ─────────────────────────────────────────── */
 const initials = (u) =>
@@ -37,81 +38,57 @@ function StatPill({ label, value, sub }) {
 
 function FollowListModal({ title, users, loading, onClose, onSelectUser }) {
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card profile-follow-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-follow-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
-          <X size={16} aria-hidden />
-        </button>
-        <h3 id="profile-follow-modal-title" style={{ marginBottom: 16 }}>{title}</h3>
-        {loading ? (
-          <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>Loading…</p>
-        ) : users.length === 0 ? (
-          <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>No one here yet.</p>
-        ) : (
-          <ul className="profile-follow-list">
-            {users.map((u) => (
-              <li key={u.id}>
-                <button
-                  type="button"
-                  className="profile-follow-list-item"
-                  onClick={() => onSelectUser(u.id)}
-                >
-                  <span className="profile-follow-list-av">{initials(u)}</span>
-                  <span className="profile-follow-list-meta">
-                    <strong>{u.firstName} {u.lastName}</strong>
-                    <span className="mono">@{u.username}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <Modal title={title} onClose={onClose} className="profile-follow-modal">
+      {loading ? (
+        <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>Loading…</p>
+      ) : users.length === 0 ? (
+        <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>No one here yet.</p>
+      ) : (
+        <ul className="profile-follow-list">
+          {users.map((u) => (
+            <li key={u.id}>
+              <button
+                type="button"
+                className="profile-follow-list-item"
+                onClick={() => onSelectUser(u.id)}
+              >
+                <span className="profile-follow-list-av">{initials(u)}</span>
+                <span className="profile-follow-list-meta">
+                  <strong>{u.firstName} {u.lastName}</strong>
+                  <span className="mono">@{u.username}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
 
 function BioEditModal({ bio, saving, onClose, onChange, onSave }) {
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card profile-bio-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-bio-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
-          <X size={16} aria-hidden />
+    <Modal title="Edit about" onClose={onClose} className="profile-bio-modal">
+      <p style={{ fontSize: '.8rem', color: 'var(--text3)', marginBottom: 12 }}>
+        Tell others how you trade. Max 500 characters.
+      </p>
+      <textarea
+        className="form-input profile-bio-textarea"
+        rows={5}
+        maxLength={500}
+        value={bio}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="e.g. Swing trader focused on NSE large-caps…"
+      />
+      <div className="profile-bio-modal-footer">
+        <span className="mono" style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
+          {bio.length}/500
+        </span>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={onSave}>
+          {saving ? 'Saving…' : 'Save'}
         </button>
-        <h3 id="profile-bio-modal-title" style={{ marginBottom: 12 }}>Edit about</h3>
-        <p style={{ fontSize: '.8rem', color: 'var(--text3)', marginBottom: 12 }}>
-          Tell others how you trade. Max 500 characters.
-        </p>
-        <textarea
-          className="form-input profile-bio-textarea"
-          rows={5}
-          maxLength={500}
-          value={bio}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="e.g. Swing trader focused on NSE large-caps…"
-        />
-        <div className="profile-bio-modal-footer">
-          <span className="mono" style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
-            {bio.length}/500
-          </span>
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={onSave}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

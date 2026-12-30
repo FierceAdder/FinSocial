@@ -14,6 +14,7 @@ import { sendChatMessage } from '../utils/sendChatMessage';
 import TribePollCard from '../components/TribePollCard';
 import FinBotMessage from '../components/FinBotMessage';
 import MentorBadge from '../components/MentorBadge';
+import Modal from '../components/Modal';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -59,6 +60,8 @@ const Tribe = () => {
   const [pollModal, setPollModal] = useState(false);
   const [pollQ, setPollQ] = useState('');
   const [pollOptions, setPollOptions] = useState('');
+  const [pollError, setPollError] = useState('');
+  const [voteError, setVoteError] = useState(null); // { pollId, message }
   const [pollCountOverrides, setPollCountOverrides] = useState({});
   const messagesEndRef = useRef(null);
   const typingTimeout = useRef(null);
@@ -102,7 +105,9 @@ const Tribe = () => {
         setChannels(list);
         setTribeChannelsCache(list, user?.id);
         if (list.length > 0) {
-          setCurrentChannel((prev) => prev || list[0]);
+          // ?room=<slug> opens that room, e.g. from the first steps on Home.
+          const wanted = new URLSearchParams(window.location.search).get('room');
+          setCurrentChannel((prev) => prev || list.find((c) => c.slug === wanted) || list[0]);
         }
       })
       .catch((err) => {
@@ -123,6 +128,7 @@ const Tribe = () => {
 
     setPollCountOverrides({});
     setSendError(null);
+    setVoteError(null);
     setFinbotWriting(false);
 
     const msgCache = getTribeMessagesCache(currentChannel.id);
@@ -235,6 +241,7 @@ const Tribe = () => {
   };
 
   const handleVote = async (poll, option) => {
+    setVoteError(null);
     try {
       const res = await apiClient.post(`/tribe/polls/${poll.id}/vote`, { option });
       const { results } = res.data || {};
@@ -249,7 +256,7 @@ const Tribe = () => {
         );
       }
     } catch (err) {
-      window.alert(err.response?.data?.error || 'Vote failed — try again');
+      setVoteError({ pollId: poll.id, message: err.response?.data?.error || 'Your vote was not saved. Try again.' });
     }
   };
 
@@ -264,9 +271,7 @@ const Tribe = () => {
 
     const roomId = currentChannel.id;
     const roomName = currentChannel.name;
-    const send = async () => {
-      const error = await sendChatMessage(socket, roomId, content);
-      if (!error) return;
+    const fail = (error) => {
       // Put the text back only if the reader is still in the room it was meant for.
       if (channelIdRef.current === roomId) {
         setInput(content);
@@ -286,6 +291,10 @@ const Tribe = () => {
         );
       }
     };
+    const send = async () => {
+      const error = await sendChatMessage(socket, roomId, content);
+      if (error) fail(error);
+    };
 
     if (content.startsWith('/poll ')) {
       const parsed = parsePollCommand(content);
@@ -297,12 +306,12 @@ const Tribe = () => {
           });
           if (data?.announcement) mergeAnnouncement(data.announcement);
         } catch (err) {
-          window.alert(err.response?.data?.error || 'Could not create poll. Try: /poll Question?|Yes|No');
+          fail(err.response?.data?.error || 'Could not create the poll. Try: /poll Question?|Yes|No');
         }
         setSending(false);
         return;
       }
-      window.alert('Poll format: /poll Your question/Answer1/Answer2 — or /poll Question | A | B');
+      fail('To make a poll, type: /poll Your question/Answer1/Answer2 or /poll Question | A | B');
       setSending(false);
       return;
     }
@@ -321,7 +330,11 @@ const Tribe = () => {
   const handleCreatePoll = async (e) => {
     e.preventDefault();
     const opts = pollOptions.split(/[,|]/).map((o) => o.trim()).filter(Boolean);
-    if (!pollQ || opts.length < 2) return;
+    setPollError('');
+    if (!pollQ || opts.length < 2) {
+      setPollError('Give a question and at least two options.');
+      return;
+    }
     try {
       const { data } = await apiClient.post(`/tribe/channels/${currentChannel.id}/polls`, { question: pollQ, options: opts });
       if (data?.announcement) mergeAnnouncement(data.announcement);
@@ -329,7 +342,7 @@ const Tribe = () => {
       setPollQ('');
       setPollOptions('');
     } catch (err) {
-      window.alert(err.response?.data?.error || 'Failed to create poll');
+      setPollError(err.response?.data?.error || 'The poll was not created. Try again.');
     }
   };
 
@@ -412,7 +425,7 @@ const Tribe = () => {
               <span role="status" style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>{live ? 'Live' : 'Offline'}</span>
             </div>
             {currentChannel && (
-              <button type="button" className="btn btn-sm" onClick={() => setPollModal(true)} style={{ marginLeft: 'auto' }}>
+              <button type="button" className="btn btn-sm" onClick={() => { setPollError(''); setPollModal(true); }} style={{ marginLeft: 'auto' }}>
                 📊 Create Poll
               </button>
             )}
@@ -473,6 +486,7 @@ const Tribe = () => {
                                   disabled={!user?.id}
                                   onVote={(opt) => handleVote(msg.poll, opt)}
                                 />
+                                {voteError?.pollId === msg.pollId && <p className="form-error" role="alert">{voteError.message}</p>}
                               </div>
                             </>
                           )}
@@ -486,6 +500,7 @@ const Tribe = () => {
                                   disabled={!user?.id}
                                   onVote={(opt) => handleVote(msg.poll, opt)}
                                 />
+                                {voteError?.pollId === msg.pollId && <p className="form-error" role="alert">{voteError.message}</p>}
                               </div>
                               <div className="msg-time-me">{formatTime(msg.timestamp)}</div>
                             </>
@@ -543,23 +558,20 @@ const Tribe = () => {
       </div>
 
       {pollModal && (
-        <div className="modal-overlay" role="presentation" onClick={() => setPollModal(false)}>
-          <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="poll-modal-title" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={() => setPollModal(false)}>✕</button>
-            <h3 id="poll-modal-title" style={{ marginBottom: '16px' }}>Create Poll in #{currentChannel?.name}</h3>
-            <form onSubmit={handleCreatePoll}>
-              <div className="form-group">
-                <label className="form-label">Poll Question</label>
-                <input className="form-input" type="text" placeholder="Buy/Sell/Hold RELIANCE?" value={pollQ} onChange={(e) => setPollQ(e.target.value)} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Options (comma or | separated)</label>
-                <input className="form-input" type="text" placeholder="Buy, Sell, Hold" value={pollOptions} onChange={(e) => setPollOptions(e.target.value)} required />
-              </div>
-              <button className="btn btn-primary" type="submit">Create Poll</button>
-            </form>
-          </div>
-        </div>
+        <Modal title={`Create Poll in #${currentChannel?.name}`} onClose={() => setPollModal(false)}>
+          <form onSubmit={handleCreatePoll}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="poll-question">Poll Question</label>
+              <input id="poll-question" className="form-input" type="text" placeholder="Buy/Sell/Hold RELIANCE?" value={pollQ} onChange={(e) => setPollQ(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="poll-options">Options (comma or | separated)</label>
+              <input id="poll-options" className="form-input" type="text" placeholder="Buy, Sell, Hold" value={pollOptions} onChange={(e) => setPollOptions(e.target.value)} required />
+            </div>
+            {pollError && <p className="form-error" role="alert">{pollError}</p>}
+            <button className="btn btn-primary" type="submit">Create Poll</button>
+          </form>
+        </Modal>
       )}
     </div>
   );
