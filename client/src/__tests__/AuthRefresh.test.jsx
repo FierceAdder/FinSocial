@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../api/client', () => ({ default: api }));
-vi.mock('../hooks/useSocket', () => ({ disconnectSocket: () => {} }));
+vi.mock('../hooks/socketState', () => ({ disconnectSocket: () => {} }));
 vi.mock('../pages/Landing', () => ({ default: () => null }));
 
 import App from '../App';
@@ -11,6 +11,7 @@ import useStore from '../store';
 
 let reply;
 beforeEach(() => {
+  reply = undefined;
   api.get.mockImplementation((url) => (url === '/auth/me'
     ? new Promise((resolve) => { reply = () => resolve({ data: { id: 'a', isVerified: true } }); })
     : Promise.resolve({ data: { count: 0 } })));
@@ -20,6 +21,7 @@ beforeEach(() => {
 /** Loads the signed-in app, does `meanwhile`, then lets /auth/me answer. */
 const load = async (meanwhile) => {
   render(<App />);
+  await waitFor(() => expect(reply).toBeDefined()); // the API client loads on demand
   await act(async () => {
     meanwhile?.();
     reply();
