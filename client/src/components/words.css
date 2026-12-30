@@ -1,0 +1,14 @@
+/* Modal: the <dialog> is the existing .modal-overlay, so strip the browser's own dialog box */
+.modal-overlay.modal-dialog{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border:0;padding:0;color:var(--text);overflow:auto;overscroll-behavior:contain;animation-duration:.15s}
+.modal-dialog::backdrop{background:transparent}
+/* :where so .profile-follow-modal and friends keep their own max-height */
+:where(.modal-dialog > .modal-card){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.modal-title{margin-bottom:16px;padding-right:32px}
+html:has(.modal-dialog[open]) :is(body,.main){overflow:hidden}
+
+.term-button{font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;background:none;border:0;padding:0;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.term-tip{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:10px 12px;background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:var(--radius);box-shadow:0 8px 24px rgba(0,0,0,.12);font:400 .82rem/1.5 var(--font);letter-spacing:normal;text-transform:none;text-align:left;white-space:normal;cursor:auto;z-index:300;animation:term-in .12s ease-out}
+@keyframes term-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .modal-overlay.modal-dialog,.term-tip{animation:none}
+}
