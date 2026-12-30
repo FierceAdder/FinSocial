@@ -9,6 +9,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import useStore from '../store';
+import { wakeApi } from '../api/client';
 import { APP_BASE } from '../constants/routes';
 import LandingSceneContent from './LandingScene.jsx';
 import { LandingScrollYRef } from './landingScrollContext.jsx';
@@ -171,6 +172,7 @@ function AnimatedStat({ value, label, suffix = '', prefix = '' }) {
 export default function Landing() {
   const isAuthenticated = useStore((s) => s.isAuthenticated);
   const isMobileLanding = useMobileLanding();
+  useEffect(wakeApi, []);
   const [scrolledNav, setScrolledNav] = useState(false);
   const [deckActiveId, setDeckActiveId] = useState('hub');
   const [inDeck, setInDeck] = useState(false);

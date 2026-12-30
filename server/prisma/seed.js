@@ -1,4 +1,10 @@
 require('dotenv').config();
+
+// The seed creates demo accounts with a public password.
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to seed: NODE_ENV is production. The seed is for local and demo databases only.');
+  process.exit(1);
+}
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcrypt');
 

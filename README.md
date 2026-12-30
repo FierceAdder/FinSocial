@@ -17,7 +17,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 | **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, React Three Fiber, Socket.IO client, Zustand |
 | **Core API** | Node.js **22+**, Express 5, Prisma 5, PostgreSQL + pgvector, Bull/Redis, Socket.IO |
 | **ML service** | Flask, XGBoost **v5** (3-class, 19 features, ±1.5% labels), ADX + Stochastic + ATR feature set |
-| **Gen-AI service** | FastAPI, Google Gemini, sentence-transformers (RAG over pgvector) |
+| **Gen-AI service** | FastAPI, Google Gemini, sentence-transformers |
 | **Local infra** | Docker Compose, Nginx reverse proxy |
 | **Production** | Vercel (SPA), Render (API + ML + Gen-AI), managed Postgres + Redis |
 
@@ -27,7 +27,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 ├── client/           React SPA (Vercel) — landing, dashboard, Tribe, forum, charts
 ├── server/           Core API, Prisma, Bull workers, Socket.IO
 ├── ml-service/       XGBoost inference + training
-├── gen-ai-service/   FinBot, RAG, news summaries
+├── gen-ai-service/   FinBot, news summaries
 ├── nginx/            Local gateway (:9999)
 ├── docs/             ER diagram & user flows
 └── docker-compose.yml
@@ -108,14 +108,13 @@ Takes a few minutes for all tickers.
 
 - **Virtual portfolio** — ₹10L starting balance; BUY/SELL at live or cached NSE prices (Yahoo Finance / optional Alpha Vantage).
 - **Watchlist** — Server-backed with localStorage fallback.
-- **Copy trading** — Mirror community trades from the feed.
 
 ### Dashboard
 
 - **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; OHLC from Alpha Vantage when `ALPHAVANTAGE_API_KEY` is set (Yahoo/DB fallback). **1D** range polls every ~90s for the active ticker.
 - **Configurable symbol** — Pick any listed stock; choice is saved per user in `localStorage` and survives reload.
 - **Chart requests** — Dashboard chart fetches use `skipQuote=1` so reloads do not hammer live quote APIs.
-- **Signal board** — Random sample of 5 latest ML signals; **Generate signals** runs `/predict` for all stocks on demand.
+- **Signal board** — Random sample of 5 latest ML signals.
 - **Active signals stat** — Counts **all** stocks’ latest signals (BUY / SELL / HOLD), not only the 5 on the board.
 - **Signal refresh** — One latest `Signal` row per stock (`deleteMany` then `create`); Socket.IO emits a single debounced `signals:refreshed` event (not per-stock storms).
 - **Trending strip** — Top movers; **market news**, updated by the scheduled job.
@@ -155,7 +154,7 @@ Takes a few minutes for all tickers.
 - **Holdings → Stocks** — Click a holding on a profile to open `/app/stocks?ticker=…` for that symbol.
 - **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
 - **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
-- **FinBot** — Gemini + RAG; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); keyword fallback if all models fail.
+- **FinBot** — Gemini; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); keyword fallback if all models fail.
 - **Sentiment** — Per-stock community votes; blended into stored signal confidence (70% ML / 30% community).
 - **Hindsight** — Replay a historical date and estimate P&amp;L.
 
@@ -209,7 +208,7 @@ More detail: [docs/DATABASE_ER_AND_USER_FLOW.md](docs/DATABASE_ER_AND_USER_FLOW.
 docker compose up postgres redis
 
 # Terminal 2 — API
-cd server && npm ci && npx prisma db push && npm run dev
+cd server && npm ci && node prisma/migrate.js && npm run dev
 
 # Terminal 3 — ML
 cd ml-service && pip install -r requirements.txt && python app.py
@@ -246,13 +245,13 @@ Redeploy **ml-service**. Check `GET /health` → `model_version: 5`, `model_load
 
 ## Testing & CI
 
-GitHub Actions on `main` / PRs: server Jest, client ESLint + Vitest, ML/Gen-AI health tests, optional Docker build.
+GitHub Actions on `main` / PRs: server Jest, client ESLint + Vitest, ML/Gen-AI pytest, optional Docker build.
 
 ```bash
 cd server && npm test
 cd client && npm run lint && npm test
-cd ml-service && pytest test_health.py -v
-cd gen-ai-service && pytest test_health.py -v
+cd ml-service && pytest -v
+cd gen-ai-service && pytest -v
 ```
 
 ---
@@ -262,7 +261,7 @@ cd gen-ai-service && pytest test_health.py -v
 ### Render — core-api
 
 - **Build:** `cd server && npm ci && npx prisma generate`
-- **Start:** `cd server && sh entrypoint.sh` (`db push`, tribe channel bootstrap, then `node server.js`)
+- **Start:** `cd server && sh entrypoint.sh` (database migrations, tribe channel bootstrap, then `node server.js`; a failed migration stops the boot)
 - **Add-ons:** Postgres, Redis
 
 ### Render — ml-service
@@ -286,7 +285,7 @@ cd gen-ai-service && pytest test_health.py -v
 1. Run **`npm run import-history`** against production DB (Render shell or one-off job).
 2. Optionally **`python train_model.py`** on ml-service, then redeploy ml-service.
 3. Set env vars below on each service.
-4. Run **`npm run seed`** once if the DB is empty (not required on every deploy — `entrypoint.sh` does not seed).
+4. Do not seed production: `npm run seed` creates demo accounts with a public password and refuses when `NODE_ENV=production`. `entrypoint.sh` creates the Tribe channels but no stocks.
 
 ### GitHub Actions secrets (optional CD)
 
@@ -297,7 +296,6 @@ cd gen-ai-service && pytest test_health.py -v
 | `RENDER_SERVICE_ID_API` | core-api service ID |
 | `RENDER_SERVICE_ID_ML` | ml-service service ID |
 | `RENDER_SERVICE_ID_GENAI` | gen-ai-service service ID |
-| `VITE_SENTRY_DSN` | Frontend error reporting |
 
 ---
 
@@ -314,6 +312,7 @@ cd gen-ai-service && pytest test_health.py -v
 | `ML_SERVICE_URL` | Yes | Public Render ML URL |
 | `GEN_AI_SERVICE_URL` | Yes | Public Render Gen-AI URL (not `localhost`); FinBot proxy |
 | `NEWSAPI_KEY` | Recommended | Live news feed |
+| `METRICS_TOKEN` | No | `GET /metrics` needs it as a bearer token; unset, the route returns 404. |
 | `INTERNAL_SERVICE_KEY` | Recommended | Same value on core-api, gen-ai and ml. Set it on core-api first, then the two services; while unset on a service, its POST routes are open. |
 
 ### gen-ai-service
