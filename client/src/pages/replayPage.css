@@ -1,21 +1,26 @@
-.replay-page{max-width:1100px;margin:0 auto}
+.replay-page{max-width:760px;margin:0 auto}
 .replay-page-head{margin-bottom:16px;color:var(--text2)}
 .replay-page-head .page-title{margin-bottom:2px;color:var(--text)}
 .replay-page-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
-.replay-page-note{max-width:760px;margin:0 auto 12px;font-weight:600}
 .replay-page-foot{margin-top:24px;font-size:.85rem;color:var(--text2);text-align:center}
-@media(min-width:1100px){.replay-page-grid{grid-template-columns:minmax(0,760px) minmax(0,1fr)}}
+/* Below 1200px the sidebar leaves the round too narrow for a column beside it. */
+@media(min-width:1200px){
+  .replay-page{max-width:1084px}
+  .replay-page-grid{grid-template-columns:minmax(0,1fr) minmax(240px,300px)}
+}
 /* Phones: tighten the round so Up, Flat and Down show without scrolling at 360x640. */
 @media(max-width:600px){
   .replay-page-head{margin-bottom:8px;font-size:.85rem}
   .replay-page-head .page-title{font-size:1.1rem}
   .replay-page .replay{gap:8px}
   .replay-page .replay h2{font-size:1.1rem}
-  .replay-page .replay header p{display:none}
   .replay-page .replay-chart figcaption{margin-top:4px;font-size:.75rem;line-height:1.35}
   .replay-page .replay-reason span{margin-bottom:4px}
   .replay-page .replay-reason textarea{height:44px}
   .replay-page .replay-reason textarea::placeholder{font-size:.8rem}
   .replay-page .replay-calls{margin-top:8px}
 }
-@media(max-width:600px) and (max-height:700px){.replay-page .replay-chart svg{height:180px}}
+@media(max-width:600px) and (max-height:699px){
+  .replay-page .replay header p{display:none}
+  .replay-page .replay-chart svg{height:180px}
+}

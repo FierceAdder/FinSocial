@@ -78,20 +78,56 @@ describe('Replay page', () => {
     expect(api.post).toHaveBeenLastCalledWith('/rounds/r1/call', { direction: 'UP', reason: 'climbing' });
   });
 
-  it('shows the saved answer on a 409', async () => {
+  it('shows the saved call and its reason on a 409, fetching again without posting again', async () => {
     queue['/rounds/r1/call'] = [fail(409)];
-    queue['/rounds/r1'] = [fail(), { ...round('r1'), reveal: answer('Infosys', { direction: 'DOWN', correct: false }), reason: null }];
+    const saved = { ...round('r1'), reveal: answer('Infosys', { direction: 'DOWN', correct: false }), reason: 'it looked tired' };
+    const second = later();
+    queue['/rounds/r1'] = [fail(), second.promise];
+    render(<Replay />);
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'typed here' } });
+    up();
+    expect(await screen.findByText('Your call was saved, but the answer could not be loaded.')).toBeTruthy();
+    up();
+    const retry = screen.getByRole('button', { name: 'Load the answer' });
+    retry.focus();
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(document.activeElement).toBe(retry);
+    expect(asked('/rounds/r1')).toBe(2);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    await act(async () => second.resolve({ data: saved }));
+    expect(screen.getByText(/^You said Down; the answer was Up/)).toBeTruthy();
+    expect(screen.getByText('it looked tired')).toBeTruthy();
+    expect(screen.queryByText('typed here')).toBeNull();
+    const note = /You just pressed Up, but this chart already had your call saved as Down/;
+    expect(screen.getByRole('status').textContent).toMatch(note);
+    expect(document.querySelector('.replay-result').textContent).toMatch(note);
+  });
+
+  it('sends one POST for a double click, on a call and on its retry, keeping focus', async () => {
+    const first = later();
+    const second = later();
+    queue['/rounds/r1/call'] = [first.promise, second.promise];
     render(<Replay />);
     await screen.findByRole('button', { name: /^Up/ });
     up();
-    // The first read of the saved answer fails; the retry gets it.
-    fireEvent.click(await screen.findByRole('button', { name: 'Try Up again' }));
-    expect(await screen.findByRole('heading', { name: /Not this one/ })).toBeTruthy();
-    expect(screen.getByText(/already saved/)).toBeTruthy();
+    up();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    await act(async () => first.reject(fail()));
+    const retry = screen.getByRole('button', { name: 'Try Up again' });
+    retry.focus();
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(retry);
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => second.resolve({ data: answer('Infosys') }));
+    expect(screen.getByText('Infosys')).toBeTruthy();
   });
 
   it('keeps the last answer readable when the next chart fails, then retries', async () => {
-    queue['/rounds/next'] = [round('r1'), fail(), round('r2')];
+    const second = later();
+    queue['/rounds/next'] = [round('r1'), fail(), second.promise];
     render(<Replay />);
     await screen.findByRole('button', { name: /^Up/ });
     up();
@@ -99,8 +135,13 @@ describe('Replay page', () => {
     next();
     expect(await screen.findByText(/Could not load a chart/)).toBeTruthy();
     expect(screen.getByText('Infosys')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByRole('textbox');
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(retry.textContent).toBe('Trying again…');
+    expect(document.activeElement).toBe(retry);
+    await act(async () => second.resolve({ data: round('r2') }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
     expect(screen.queryByText(/Could not load/)).toBeNull();
     expect(screen.queryByText('Infosys')).toBeNull();
   });
@@ -128,6 +169,15 @@ describe('Replay page', () => {
     expect(asked('/rounds/me')).toBe(1);
   });
 
+  it('keeps the old record beside the error when a refresh fails', async () => {
+    queue['/rounds/me'] = [record(3), fail()];
+    render(<Replay />);
+    await screen.findByText(/You have made 3 calls/);
+    up();
+    expect(await screen.findByText('Your record could not be loaded.')).toBeTruthy();
+    expect(screen.getByText(/You have made 3 calls/)).toBeTruthy();
+  });
+
   it('plays on when the record fails', async () => {
     queue['/rounds/me'] = [fail()];
     render(<Replay />);
@@ -137,10 +187,18 @@ describe('Replay page', () => {
   });
 
   it('shows an empty state with retry on a 503', async () => {
-    queue['/rounds/next'] = [fail(503), round('r1')];
+    const second = later();
+    queue['/rounds/next'] = [fail(503), second.promise];
     render(<Replay />);
     expect(await screen.findByText(/no practice chart to play/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: /^Up/ })).toBeTruthy();
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(retry.textContent).toBe('Trying again…');
+    expect(document.activeElement).toBe(retry);
+    expect(asked('/rounds/next')).toBe(2);
+    await act(async () => second.resolve({ data: round('r1') }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
   });
 });

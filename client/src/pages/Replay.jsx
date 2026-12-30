@@ -5,6 +5,8 @@ import ReplayRound from '../components/ReplayRound';
 import ReplayRecord from '../components/ReplayRecord';
 import './replayPage.css';
 
+const NAME = { UP: 'Up', FLAT: 'Flat', DOWN: 'Down' };
+
 const explain = (error, fallback) => (error.response?.status === 429
   ? 'Too many requests. Wait a moment, then try again.'
   : fallback);
@@ -15,10 +17,12 @@ export default function Replay() {
   const [busy, setBusy] = useState(false);
   const [callError, setCallError] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [savedBefore, setSavedBefore] = useState(false);
+  // Set after a 409: what was just pressed, and the saved call's reason once it has been read.
+  const [saved, setSaved] = useState(null);
   const [record, setRecord] = useState(null);
   const [recordError, setRecordError] = useState(false);
-  const [firstVisit, setFirstVisit] = useState(null);
+  const retriedFirst = useRef(false);
+  const playRef = useRef(null);
   // A reply is used only if no newer round was asked for and the page is still open.
   const roundRequest = useRef(0);
   const recordRequest = useRef(0);
@@ -30,10 +34,8 @@ export default function Replay() {
       if (mine !== recordRequest.current) return;
       setRecord(data);
       setRecordError(false);
-      setFirstVisit((first) => first ?? data.n === 0);
     } catch {
       if (mine !== recordRequest.current) return;
-      setRecord(null);
       setRecordError(true);
     }
   }, []);
@@ -47,7 +49,7 @@ export default function Replay() {
       setReveal(null);
       setCallError(null);
       setLoadError(null);
-      setSavedBefore(false);
+      setSaved(null);
     } catch (error) {
       if (mine !== roundRequest.current) return;
       setLoadError(explain(error, error.response?.status === 503
@@ -73,60 +75,91 @@ export default function Replay() {
   };
 
   const retryFirstLoad = () => {
-    setLoadError(null);
+    retriedFirst.current = true;
+    setBusy(true);
     loadRound();
+  };
+
+  // ReplayRound only moves focus when a round replaces another, and the retry button is now gone.
+  useEffect(() => {
+    if (round && retriedFirst.current) {
+      retriedFirst.current = false;
+      playRef.current.querySelector('h2').focus();
+    }
+  }, [round]);
+
+  // The round already has a call, so this only reads it.
+  const loadAnswer = async (pressed) => {
+    const mine = roundRequest.current;
+    setBusy(true);
+    try {
+      const { data } = await apiClient.get(`/rounds/${round.id}`);
+      if (mine !== roundRequest.current) return;
+      if (!data.reveal) throw new Error('no reveal');
+      setReveal(data.reveal);
+      setSaved({ pressed, reason: data.reason });
+      setCallError(null);
+      loadRecord();
+    } catch (error) {
+      if (mine !== roundRequest.current) return;
+      setCallError(`Your call was saved, but the answer could not be loaded.${error.response?.status === 429 ? ' Wait a moment first.' : ''}`);
+    }
+    setBusy(false);
   };
 
   const call = async ({ direction, reason }) => {
     const mine = roundRequest.current;
-    const stale = () => mine !== roundRequest.current;
-    const url = `/rounds/${round.id}`;
     setBusy(true);
-    setCallError(null);
     try {
-      let answer;
-      let saved = false;
-      try {
-        answer = (await apiClient.post(`${url}/call`, { direction, reason })).data;
-      } catch (error) {
-        // 409: this round already has a call (another tab, or a lost reply), so show that one.
-        if (error.response?.status !== 409 || stale()) throw error;
-        answer = (await apiClient.get(url)).data.reveal;
-        if (!answer) throw error;
-        saved = true;
-      }
-      if (stale()) return;
-      setReveal(answer);
-      setSavedBefore(saved);
+      const { data } = await apiClient.post(`/rounds/${round.id}/call`, { direction, reason });
+      if (mine !== roundRequest.current) return;
+      setReveal(data);
+      setCallError(null);
       loadRecord();
     } catch (error) {
-      if (stale()) return;
+      if (mine !== roundRequest.current) return;
+      // 409: this round already has a call (another tab, or a lost reply), so show that one.
+      if (error.response?.status === 409) {
+        setSaved({ pressed: direction });
+        await loadAnswer(direction);
+        return;
+      }
       setCallError(explain(error, 'Could not send your call. Check your connection and try again.'));
     }
     setBusy(false);
   };
 
+  const savedNote = !saved || !reveal ? undefined
+    : saved.pressed === reveal.direction
+      ? 'Your call on this chart was already saved. Only the first call counts.'
+      : `You just pressed ${NAME[saved.pressed]}, but this chart already had your call saved as ${NAME[reveal.direction]}. Only the first call counts.`;
+
   return (
     <div className="page fade-in replay-page">
       <header className="replay-page-head">
         <h1 className="page-title">Blind Replay</h1>
-        {firstVisit !== false && <p>Read 90 days of a chart, call the next 5, then see which company it was.</p>}
+        <p>Read 90 days of a chart, call the next 5, then see which company it was.</p>
       </header>
 
       <div className="replay-page-grid">
-        <div className="replay-page-play">
+        <div className="replay-page-play" ref={playRef}>
           {!round && (
-            <PageState error={loadError} onRetry={retryFirstLoad}>Loading a chart…</PageState>
+            <PageState error={loadError} onRetry={retryFirstLoad} busy={busy}>Loading a chart…</PageState>
           )}
           {round && (
             <>
-              {savedBefore && (
-                <p className="replay-page-note" role="status">
-                  Your call on this chart was already saved. This is the answer to that saved call.
-                </p>
-              )}
-              <ReplayRound round={round} onCall={call} reveal={reveal} onNext={next} busy={busy} error={callError} />
-              {loadError && <PageState error={loadError} onRetry={next} />}
+              <ReplayRound
+                round={round}
+                onCall={call}
+                reveal={reveal}
+                onNext={next}
+                busy={busy}
+                error={callError}
+                savedReason={reveal && saved ? saved.reason : undefined}
+                savedNote={savedNote}
+                onLoadAnswer={saved && !reveal ? () => loadAnswer(saved.pressed) : undefined}
+              />
+              {loadError && <PageState error={loadError} onRetry={next} busy={busy} />}
             </>
           )}
         </div>

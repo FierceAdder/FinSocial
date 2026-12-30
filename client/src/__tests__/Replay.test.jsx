@@ -168,6 +168,17 @@ describe('ReplayRound', () => {
     expect(screen.queryByText(/dates hidden/)).toBeNull();
   });
 
+  it('turns the 1, 2, 3 shortcuts and their hint off', () => {
+    const { onCall } = setup({ shortcuts: false });
+    press('1');
+    expect(onCall).not.toHaveBeenCalled();
+    expect(screen.queryByText(/press 1, 2 or 3/)).toBeNull();
+    const up = screen.getByRole('button', { name: /^Up/ });
+    expect(up.getAttribute('aria-keyshortcuts')).toBeNull();
+    fireEvent.click(up);
+    expect(onCall).toHaveBeenCalledTimes(1);
+  });
+
   it('starts clean on the next round', () => {
     const { onCall, rerender } = setup();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'old' } });

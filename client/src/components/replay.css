@@ -33,12 +33,14 @@
 .replay-call[aria-disabled=true]:not([aria-pressed=true]){opacity:.5}
 @media(hover:hover) and (pointer:fine){.replay-call:not([aria-pressed=true]):not([aria-disabled=true]):hover{background:var(--bg3)}}
 .replay-call:focus-visible,.replay-reason textarea:focus-visible,.replay-next:focus-visible,.replay-error .btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.replay-error .btn[aria-disabled=true]{opacity:.5;cursor:progress}
 .replay-hint{margin-top:8px;min-height:1.5em;font-size:.85rem;color:var(--text2);text-align:center}
 @media(hover:none){.replay-keys{display:none}}
 .replay-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid var(--red);border-radius:var(--radius);background:var(--red-bg);color:#991b1b}
 
 .replay-result h3{font-size:1.3rem;font-weight:800;line-height:1.3;letter-spacing:-.02em;text-wrap:balance;outline:none}
 .replay-result p{margin-top:6px;max-width:65ch}
+.replay-result .replay-saved{font-weight:600}
 .replay-details{display:flex;flex-direction:column;margin-top:16px}
 .replay-details>*{padding:12px 0;border-top:1px solid var(--border)}
 .replay-name{font-size:1.15rem;font-weight:700}
