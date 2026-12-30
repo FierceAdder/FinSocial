@@ -53,13 +53,15 @@ function Crowd({ crowd, outcome }) {
   );
 }
 
-function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
+function Round({ round, onCall, reveal, onNext, busy, error, replaced, plate }) {
   const [choice, setChoice] = useState(null);
   const [reason, setReason] = useState('');
   const headingRef = useRef(null);
   const sectionRef = useRef(null);
   const questionRef = useRef(null);
   const onScreen = useRef(!window.IntersectionObserver);
+  // A round that replaces another puts its call buttons where "Next chart" was just clicked.
+  const settled = useRef(!replaced);
   const revealed = Boolean(reveal);
   const result = revealed ? resultText(reveal) : null;
 
@@ -67,6 +69,17 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
     if (busy || revealed) return;
     setChoice(direction);
     onCall({ direction, reason: reason.trim() || null });
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => { settled.current = true; }, 500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Keyboard clicks have detail 0, so only the pointer is held back.
+  const click = (e, direction) => {
+    if (e.detail > 1 || (e.detail === 1 && !settled.current)) return;
+    call(direction);
   };
 
   // "Next chart" unmounts with the old round; without this, focus falls to the body.
@@ -95,20 +108,26 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Scroll only as far as needed to show the result, so the chart stays in view while its candles draw.
+  // Scroll only as far as needed to show the result and "Next chart", so the chart stays in view while its candles draw.
   useEffect(() => {
     if (!revealed) return;
     headingRef.current.focus({ preventScroll: true });
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    headingRef.current.parentElement.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    headingRef.current.closest('.replay-reveal').scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }, [revealed]);
 
   return (
     <section className="replay" ref={sectionRef}>
       <header>
         <h2 ref={questionRef} tabIndex={-1}>What happens over the next 5 trading days?</h2>
-        <p>This is a real Indian company&rsquo;s share price, with the name and dates hidden.</p>
+        <p>
+          {revealed
+            ? <>This was a real Indian company&rsquo;s share price. Here is what happened next.</>
+            : <>This is a real Indian company&rsquo;s share price, with the name and dates hidden.</>}
+        </p>
       </header>
+
+      {plate}
 
       <ReplayChart bars={round.bars} outcomeBars={reveal?.outcomeBars} revealed={revealed} />
 
@@ -138,7 +157,7 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
                 aria-pressed={choice === direction}
                 aria-disabled={busy || undefined}
                 aria-keyshortcuts={String(i + 1)}
-                onClick={() => call(direction)}
+                onClick={(e) => click(e, direction)}
               >
                 <strong>{label}</strong>
                 <span>{rule}</span>
@@ -167,7 +186,8 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
             <p>{result.sentence}</p>
           </div>
           <div className="replay-details">
-            <div>
+            {/* A plate already shows the name on screen, so this copy is then for screen readers only. */}
+            <div className={plate ? 'replay-sr' : undefined}>
               <p className="replay-name">
                 {reveal.name} <span>{reveal.ticker.replace(/\.(NS|BO)$/, '')}, {reveal.sector}</span>
               </p>

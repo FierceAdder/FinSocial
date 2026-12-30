@@ -1,12 +1,12 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useStore from './store';
-import { disconnectSocket } from './hooks/useSocket';
+import { disconnectSocket } from './hooks/socketState';
 import LoadBoundary from './components/LoadBoundary';
-import apiClient from './api/client';
+// Not lazy: it is what a first visit sees, and a second round trip costs that visit its fast paint.
+import Landing from './pages/Landing';
 import { APP_BASE } from './constants/routes';
 
-const Landing = lazy(() => import('./pages/Landing'));
 const Auth = lazy(() => import('./pages/Auth'));
 const Layout = lazy(() => import('./components/Layout'));
 const Home = lazy(() => import('./pages/Home'));
@@ -35,7 +35,8 @@ function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      apiClient.get('/notifications/unread-count')
+      import('./api/client')
+        .then(({ default: api }) => api.get('/notifications/unread-count'))
         .then((r) => setUnreadCount(r.data.count || 0))
         .catch(() => {});
     } else {
