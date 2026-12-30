@@ -76,6 +76,34 @@ describe('scoring job', () => {
     expect(prisma.communityCall.updateMany).not.toHaveBeenCalled();
   });
 
+  /** `stored` is the stock's history at the time of the run. */
+  const history = (stored) => {
+    const match = ({ date }) => (d) => (date instanceof Date
+      ? +d.date === +date
+      : (!date.gt || d.date > date.gt) && (!date.gte || d.date >= date.gte));
+    prisma.stockHistory.findMany.mockImplementation(async ({ where, take }) => stored.filter(match(where)).slice(0, take));
+    prisma.stockHistory.count.mockImplementation(async ({ where }) => stored.filter(match(where)).length);
+  };
+  const series = (length) => Array.from({ length }, (_, i) => ({ date: day(i + 1), close: 100 + i }));
+
+  it.each([[9, false], [10, true]])('with the barDate bar gone and %d later bars, voids: %s', async (later, voided) => {
+    prisma.communityCall.findMany.mockResolvedValue([open]);
+    history(series(later + 1).slice(1));
+    expect(await scoreOpenCalls()).toBe(0);
+    expect(prisma.communityCall.updateMany.mock.calls).toEqual(voided
+      ? [[{ where: { id: 'c1', status: 'open' }, data: { status: 'void' } }]] : []);
+  });
+
+  it('scores a call whose barDate bar was missing for a while and came back', async () => {
+    prisma.communityCall.findMany.mockResolvedValue([open]);
+    prisma.communityCall.updateMany.mockResolvedValue({ count: 1 });
+    history(series(8).slice(1));
+    expect(await scoreOpenCalls()).toBe(0);
+    history(series(8));
+    expect(await scoreOpenCalls()).toBe(1);
+    expect(prisma.communityCall.updateMany.mock.calls[0][0].data).toEqual({ status: 'scored', returnPct: 5, correct: true });
+  });
+
   it('scores a call once when two runs overlap', async () => {
     let status = 'open';
     prisma.communityCall.findMany.mockResolvedValue([open]); // both runs read it as open
@@ -208,6 +236,16 @@ describe('GET /api/calls', () => {
       ? [{ stockId: STOCK, direction: 'BUY', _count: { _all: 4 } }, { stockId: STOCK, direction: 'SELL', _count: { _all: 1 } }]
       : [{ userId: 'u2', correct: true, _count: { _all: 3 } }, { userId: 'u2', correct: false, _count: { _all: 4 } }]));
     prisma.stock.findMany.mockResolvedValue([{ id: STOCK, ticker: 'TCS.NS', displayTicker: 'TCS' }]);
+  });
+
+  it('adds the viewer\'s own open call when it is not among the most backed', async () => {
+    const own = { ...row, id: 'own', userId: 'u1', _count: { backings: 0 }, backings: [] };
+    prisma.communityCall.findMany.mockImplementation(async ({ where }) => {
+      if (where.status !== 'open') return [];
+      return where.userId ? [own] : [row];
+    });
+    const res = await request(app).get('/api/calls').set(me);
+    expect(res.body.open.map((c) => [c.id, c.isOwn])).toEqual([[ID, false], ['own', true]]);
   });
 
   it('shows the forum name and plain counts, and nothing that ties the author to the trade feed', async () => {

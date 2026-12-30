@@ -14,7 +14,7 @@ const callSchema = z.object({
     .refine((r) => !r.includes('\0'), 'The reason has a character that cannot be saved'),
 });
 
-const CLOSED = 'This call has its result, so backing is closed.';
+const CLOSED = 'This call is closed, so backing cannot change.';
 
 exports.list = async (req, res) => {
   const stockId = idSchema.safeParse(req.query.stockId);

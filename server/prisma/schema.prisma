@@ -423,7 +423,7 @@ model CommunityCall {
   reason     String
   barDate    DateTime // newest stored bar when the call was made
   entryPrice Float // its close
-  status     String   @default("open") // open | scored
+  status     String   @default("open") // open | scored | void
   returnPct  Float?
   correct    Boolean?
   createdAt  DateTime @default(now())

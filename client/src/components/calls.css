@@ -11,6 +11,8 @@
 .call-consensus a.btn{display:inline-flex;align-items:center;min-height:40px;text-decoration:none}
 .calls-page .btn,.calls-page .forum-tab,.calls-page summary,.calls-page .call-choice{min-height:40px}
 .calls-page summary{cursor:pointer;font-size:.8rem;line-height:40px}
+.calls-page .btn[aria-disabled="true"]{opacity:.6}
+.model-list h3 a{display:inline-flex;align-items:center;min-height:40px;min-width:40px}
 .calls-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .calls-head .page-title{margin:0}
 .calls-note{font-size:.85rem;color:var(--text2);margin-bottom:12px}

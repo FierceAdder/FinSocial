@@ -9,7 +9,7 @@ const DirectionBadge = ({ direction }) => (
 export default function CallCard({ call, onBack, busy }) {
   const scored = call.status === 'scored';
   return (
-    <article className="card call-card">
+    <article className="card call-card" id={`call-${call.id}`} tabIndex={-1}>
       <h3 className="call-head">
         <DirectionBadge direction={call.direction} /> {call.displayTicker}
         <span className="call-name">{call.stockName}</span>
@@ -19,7 +19,7 @@ export default function CallCard({ call, onBack, busy }) {
         {call.record && `. ${call.record.right} of ${call.record.total} ${call.record.total === 1 ? 'call was' : 'calls were'} right`}
       </p>
       <p className="call-reason">{call.reason}</p>
-      <p className="call-meta">Called at ₹{call.entryPrice.toFixed(2)}, the close on {formatMarketDate(call.barDate)}.</p>
+      <p className="call-meta">Called at ₹{call.entryPrice.toFixed(2)}, the close on {formatMarketDate(call.barDate)} when the call was posted.</p>
       {scored && (
         <p className="call-result">
           {call.correct ? 'Right' : 'Not right'}: the price {call.returnPct < 0 ? 'fell' : 'rose'}{' '}
@@ -35,8 +35,8 @@ export default function CallCard({ call, onBack, busy }) {
           <button
             type="button"
             className={`btn ${call.backed ? 'btn-primary' : ''}`}
-            aria-pressed={call.backed}
-            disabled={busy}
+            id={`back-${call.id}`}
+            aria-disabled={busy} // not disabled, which would drop keyboard focus
             onClick={() => onBack(call)}
           >
             {call.backed ? '✓ Backed' : 'Back this call'}

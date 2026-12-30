@@ -28,6 +28,7 @@ export default function CallConsensus({ stock }) {
       ) : (
         <p>{state.counts ? <>Open calls: <Tally {...state.counts} /></> : 'No open calls on this stock yet.'}</p>
       )}
+      <p className="call-meta">People&apos;s practice guesses, not advice.</p>
       <Link className="btn" to={`${APP_BASE}/signals?ticker=${encodeURIComponent(stock.ticker)}`}>Post a call</Link>
     </div>
   );

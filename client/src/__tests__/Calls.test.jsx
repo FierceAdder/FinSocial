@@ -53,6 +53,23 @@ describe('Signals', () => {
     expect(api.put).toHaveBeenCalledWith('/calls/c1/back');
   });
 
+  it('keeps keyboard focus on the Back button when the list reorders', async () => {
+    const user = userEvent.setup();
+    const other = call({ id: 'c2', author: 'ravi', isOwn: true });
+    calls.open = [other, call()];
+    api.put.mockImplementation(() => {
+      calls = { ...calls, open: [call({ backed: true, backers: 3 }), other] };
+      return Promise.resolve({ data: {} });
+    });
+    show();
+    const button = await screen.findByRole('button', { name: 'Back this call' });
+    button.focus();
+    await user.keyboard('{Enter}');
+    const backed = await screen.findByRole('button', { name: /Backed/ });
+    expect(backed).toHaveFocus();
+    expect(backed).not.toHaveAttribute('aria-pressed');
+  });
+
   it('opens the form for a stock from its link, checks the reason and posts it', async () => {
     const user = userEvent.setup();
     api.post.mockRejectedValueOnce({ response: { data: { error: 'You already have an open call on this stock.' } } });

@@ -5,6 +5,8 @@ const { marketDate } = require('../utils/marketClock');
 
 /** Trading days are stored bars, so holidays and gaps do not count. */
 const HORIZON = 5;
+/** A barDate bar still missing after this many later bars is not coming back. */
+const VOID_AFTER = 10;
 const THRESHOLD_PCT = 1.5;
 const OPEN_LIMIT = 50;
 const SCORED_LIMIT = 20;
@@ -12,7 +14,6 @@ const SCORED_LIMIT = 20;
 /**
  * Null until 5 bars are stored after barDate. Both closes come from `bars`, not from entryPrice,
  * so a split that rewrites the history is not read as a move.
- * shortcut: a call whose barDate bar a sync has dropped stays open; score or void it by hand if that happens.
  */
 function scoreCall(call, bars) {
   const sorted = [...bars].sort((a, b) => a.date - b.date);
@@ -28,6 +29,16 @@ const isDue = async ({ stockId, barDate }) => await prisma.stockHistory.count({
   where: { stockId, date: { gt: barDate, lte: marketDate() } },
 }) >= HORIZON;
 
+/** A call whose barDate bar a sync dropped can never be scored; void frees the user's open slot. */
+async function voidIfStranded({ id, stockId, barDate }) {
+  const stored = await prisma.stockHistory.count({ where: { stockId, date: barDate } });
+  if (stored) return;
+  const later = await prisma.stockHistory.count({ where: { stockId, date: { gt: barDate, lte: marketDate() } } });
+  if (later < VOID_AFTER) return;
+  await prisma.communityCall.updateMany({ where: { id, status: 'open' }, data: { status: 'void' } });
+  logger.warn('[Calls] Voided: the bar it started from is gone', { callId: id });
+}
+
 /** @returns {Promise<number>} how many calls this run scored */
 async function scoreOpenCalls() {
   const open = await prisma.communityCall.findMany({ where: { status: 'open' } });
@@ -40,7 +51,10 @@ async function scoreOpenCalls() {
       take: HORIZON + 1,
     });
     const result = scoreCall(call, bars);
-    if (!result) continue;
+    if (!result) {
+      if (bars[0]?.date.getTime() !== call.barDate.getTime()) await voidIfStranded(call);
+      continue;
+    }
     // Only an open call changes, so two runs at once score it once.
     const { count } = await prisma.communityCall.updateMany({
       where: { id: call.id, status: 'open' }, data: { status: 'scored', ...result },
@@ -75,8 +89,8 @@ async function consensus(stockId) {
  * clock time goes out, so a call cannot be matched to the pseudonymous trade feed.
  */
 async function listCalls({ viewerId, stockId }) {
-  const find = (status, take, orderBy) => prisma.communityCall.findMany({
-    where: { status, ...(stockId && { stockId }) },
+  const find = (status, take, orderBy, only) => prisma.communityCall.findMany({
+    where: { status, ...(stockId && { stockId }), ...only },
     orderBy,
     take,
     include: {
@@ -86,10 +100,14 @@ async function listCalls({ viewerId, stockId }) {
       backings: { where: { userId: viewerId ?? '' }, select: { id: true } },
     },
   });
-  const [open, scored] = await Promise.all([
-    find('open', OPEN_LIMIT, [{ backings: { _count: 'desc' } }, { createdAt: 'desc' }]),
+  const byBacking = [{ backings: { _count: 'desc' } }, { createdAt: 'desc' }];
+  const [top, mine, scored] = await Promise.all([
+    find('open', OPEN_LIMIT, byBacking),
+    // The viewer's own, even when fifty better backed calls are ahead of them.
+    viewerId ? find('open', undefined, byBacking, { userId: viewerId }) : [],
     find('scored', SCORED_LIMIT, [{ barDate: 'desc' }, { createdAt: 'desc' }]),
   ]);
+  const open = [...top, ...mine.filter((m) => !top.some((t) => t.id === m.id))];
 
   const past = await prisma.communityCall.groupBy({
     by: ['userId', 'correct'],

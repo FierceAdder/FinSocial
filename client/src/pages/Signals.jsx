@@ -97,7 +97,7 @@ function Community({ calls, onBack, busy, error }) {
       <p className="calls-note">
         A call is right if the price moves more than 1.5% in the called direction after 5 trading days (days the market is open).
         These calls do not count towards mentor status, because past prices can be looked up.
-        This is practice, not investment advice.
+        A person&apos;s record of right calls can be raised the same way. This is practice, not investment advice.
       </p>
       <div className="card">
         <div className="card-title">What people here call</div>
@@ -170,6 +170,7 @@ export default function Signals() {
   const [posting, setPosting] = useState(Boolean(ticker));
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
+  const [answered, setAnswered] = useState(null); // the call just backed, to give focus back to
   const calls = useLoad('/calls');
   const stocks = useLoad('/stocks');
 
@@ -178,7 +179,14 @@ export default function Signals() {
     if (ticker) setParams({}, { replace: true });
   };
 
+  // The reload can move the card, which drops focus. Leave it alone if the reader has moved on.
+  useEffect(() => {
+    if (!answered || document.activeElement !== document.body) return;
+    (document.getElementById(`back-${answered.id}`) ?? document.getElementById(`call-${answered.id}`))?.focus();
+  }, [answered]);
+
   const back = async (call) => {
+    if (busy) return;
     setBusy(call.id);
     setError('');
     try {
@@ -189,6 +197,7 @@ export default function Signals() {
     // Reloaded either way: the order follows the backing, and a refused call may have its result now.
     await calls.load();
     setBusy(null);
+    setAnswered({ id: call.id });
   };
 
   return (
