@@ -35,19 +35,19 @@ function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      import('./api/client')
-        .then(({ default: api }) => api.get('/notifications/unread-count'))
-        .then((r) => setUnreadCount(r.data.count || 0))
-        .catch(() => {});
-      // The stored user goes stale (the Mentor badge changes), so read it again. The token stays.
       const { token, setUser } = useStore.getState();
-      import('./api/client')
-        .then(({ default: api }) => api.get('/auth/me'))
-        .then((r) => {
-          const { user, token: now } = useStore.getState();
-          if (now === token && r.data?.id) setUser({ ...user, ...r.data });
-        })
-        .catch(() => {});
+      import('./api/client').then(({ default: api }) => {
+        api.get('/notifications/unread-count')
+          .then((r) => setUnreadCount(r.data.count || 0))
+          .catch(() => {});
+        // The stored user goes stale (the Mentor badge changes), so read it again. The token stays.
+        api.get('/auth/me')
+          .then((r) => {
+            const { user, token: now } = useStore.getState();
+            if (now === token && r.data?.id) setUser({ ...user, ...r.data });
+          })
+          .catch(() => {});
+      }).catch(() => {});
     } else {
       disconnectSocket();
     }
