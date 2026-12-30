@@ -209,7 +209,8 @@ export default function MarketChart({
     }
 
     chart.timeScale().fitContent();
-  }, [data, chartType, showVolume, interval, chartKey, markIndex, markLabel]);
+    // height and compact recreate the chart above, so the series must be drawn again.
+  }, [data, chartType, showVolume, interval, chartKey, markIndex, markLabel, height, compact]);
 
   const candles = toLwcCandles(data, interval);
 

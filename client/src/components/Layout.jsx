@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from './Sidebar';
 import FinBot from './FinBot';
 import NotificationPanel from './NotificationPanel';
 import { Menu, Bell } from 'lucide-react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import useStore from '../store';
 import { useSocket } from '../hooks/useSocket';
 
@@ -11,6 +11,28 @@ const Layout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const { incrementUnread, unreadCount } = useStore();
+  const menuButtonRef = useRef(null);
+  const { key: locationKey } = useLocation();
+  const [seenKey, setSeenKey] = useState(locationKey);
+
+  // Any navigation closes the menu and the notification panel.
+  if (locationKey !== seenKey) {
+    setSeenKey(locationKey);
+    setIsMobileMenuOpen(false);
+    setIsNotifOpen(false);
+  }
+
+  useEffect(() => {
+    // With the panel open above the menu, Escape belongs to the panel.
+    if (!isMobileMenuOpen || isNotifOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setIsMobileMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isMobileMenuOpen, isNotifOpen]);
 
   // Connect socket and listen for real-time events
   useSocket({
@@ -29,8 +51,11 @@ const Layout = () => {
       {/* Mobile Header */}
       <header className="mobile-header" id="mobileHeader">
         <button
+          ref={menuButtonRef}
           className="mob-menu-btn"
           aria-label="Open menu"
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="sidebar"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         >
           <Menu />

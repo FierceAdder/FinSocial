@@ -118,13 +118,13 @@ const Forum = () => {
         </div>
       )}
 
-      <div className="forum-layout" style={{ display: 'flex', gap: '24px' }}>
-        <div style={{ flex: 1 }}>
+      <div className="forum-layout">
+        <div className="forum-main">
           {/* Search + Filters */}
           <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
             <input
               className="form-input"
-              style={{ flex: 1, marginBottom: 0 }}
+              style={{ flex: 1, minWidth: '180px', marginBottom: 0 }}
               placeholder="Search questions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -181,7 +181,7 @@ const Forum = () => {
         </div>
 
         {/* Sidebar */}
-        <div style={{ width: '260px', flexShrink: 0 }}>
+        <div className="forum-side">
           <div className="card" style={{ marginBottom: '16px' }}>
             <h3 style={{ marginBottom: '12px', fontSize: '0.9rem', fontWeight: 700 }}>Popular Tags</h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>

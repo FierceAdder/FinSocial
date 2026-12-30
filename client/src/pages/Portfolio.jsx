@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import useStore from '../store';
 import {
@@ -9,6 +9,7 @@ import {
   setPortfolioCache,
 } from '../utils/appCache';
 import HoldingTickerMenu from '../components/HoldingTickerMenu';
+import PageState from '../components/PageState';
 import { APP_BASE } from '../constants/routes';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
@@ -22,7 +23,9 @@ const Portfolio = () => {
   const [holdings, setHoldings] = useState(
     isPortfolioFresh(user?.id) ? (portCache.data?.holdings || []) : [],
   );
-  const [loading, setLoading] = useState(!isPortfolioFresh(user?.id));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [portfolioData, setPortfolioData] = useState(
     isPortfolioFresh(user?.id) ? portCache.data : null,
   );
@@ -30,27 +33,30 @@ const Portfolio = () => {
   const [optimizeMeta, setOptimizeMeta] = useState(null);
   const [optimizing, setOptimizing] = useState(false);
   const [tradeHistory, setTradeHistory] = useState(
-    isTradeHistoryFresh(user?.id) ? portCache.tradeHistory : [],
+    isTradeHistoryFresh(user?.id) ? portCache.tradeHistory : null,
   );
   const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
-    const silent = isPortfolioFresh(user?.id);
-    if (!silent) setLoading(true);
-
     apiClient.get('/portfolio').then((res) => {
       setPortfolioData(res.data);
       setHoldings(res.data.holdings || []);
       setPortfolioCache({ data: res.data, userId: user?.id });
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(() => setLoadFailed(true));
 
     if (!isTradeHistoryFresh(user?.id)) {
       apiClient.get('/trades/history').then((r) => {
         setTradeHistory(r.data);
         setPortfolioCache({ tradeHistory: r.data, userId: user?.id });
-      }).catch(() => {});
+      }).catch(() => setHistoryFailed(true));
     }
-  }, [user?.id]);
+  }, [user?.id, attempt]);
+
+  const retry = () => {
+    setLoadFailed(false);
+    setHistoryFailed(false);
+    setAttempt((n) => n + 1);
+  };
 
   const handleViewCharts = useCallback((ticker) => {
     navigate(`${APP_BASE}/stocks?ticker=${encodeURIComponent(ticker)}`);
@@ -99,7 +105,7 @@ const Portfolio = () => {
     }
   };
 
-  const balance = portfolioData?.balance ?? user?.virtualBalance ?? 1000000;
+  const balance = portfolioData?.balance ?? 0;
   const totalPnl = portfolioData?.totalPnl ?? 0;
   const returnsPct = portfolioData?.totalInvested > 0
     ? ((totalPnl / portfolioData.totalInvested) * 100).toFixed(2)
@@ -114,6 +120,17 @@ const Portfolio = () => {
     else acc.push({ name: sector, value: val });
     return acc;
   }, []);
+
+  if (!portfolioData) {
+    return (
+      <div className="page fade-in">
+        <h1 className="page-title">Portfolio</h1>
+        <PageState error={loadFailed && 'We could not load your portfolio.'} onRetry={retry}>
+          Loading portfolio…
+        </PageState>
+      </div>
+    );
+  }
 
   return (
     <div className="page fade-in">
@@ -145,9 +162,9 @@ const Portfolio = () => {
       <div className="grid-2" style={{ marginBottom: '20px' }}>
         {/* Holdings Table */}
         <div className="card" style={{ gridColumn: '1 / -1' }}>
-          <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             Current Holdings
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-sm" onClick={handleTradeHistoryToggle}>
                 {showHistory ? 'Hide' : 'Show'} Trade History
               </button>
@@ -157,11 +174,9 @@ const Portfolio = () => {
             </div>
           </div>
 
-          {loading ? (
-            <p style={{ padding: '20px', color: 'var(--text2)' }}>Loading portfolio...</p>
-          ) : holdings.length === 0 ? (
+          {holdings.length === 0 ? (
             <p style={{ padding: '20px', color: 'var(--text2)' }}>
-              No holdings yet. Go to <strong>Stocks</strong> and make your first trade!
+              No holdings yet. Go to <Link to={`${APP_BASE}/stocks`}><strong>Stocks</strong></Link> and make your first trade!
             </p>
           ) : (
             <div className="table-wrap">
@@ -264,7 +279,11 @@ const Portfolio = () => {
       {showHistory && (
         <div id="portfolioTradeHistory" className="card portfolio-trade-history">
           <div className="card-title">Trade History</div>
-          {tradeHistory.length === 0 ? (
+          {!tradeHistory ? (
+            <PageState error={historyFailed && 'We could not load your trade history.'} onRetry={retry}>
+              Loading trade history…
+            </PageState>
+          ) : tradeHistory.length === 0 ? (
             <p style={{ padding: '12px', color: 'var(--text2)' }}>No trades yet.</p>
           ) : (
             <div className="table-wrap">

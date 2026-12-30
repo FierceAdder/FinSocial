@@ -10,6 +10,7 @@ import useChartLivePoll from '../hooks/useChartLivePoll';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
+import PageState from '../components/PageState';
 import { APP_BASE } from '../constants/routes';
 import { DASHBOARD_EXCLUDED_TICKERS } from '../constants/dashboard';
 import { historyToChartData } from '../utils/chartHistory';
@@ -69,6 +70,11 @@ const Home = () => {
   const [newsLoading, setNewsLoading] = useState(!(cachedInit?.newsArticles?.length > 0));
   const [newsError, setNewsError] = useState(null);
   const [signalsReady, setSignalsReady] = useState(cachedInit?.signalsReady ?? false);
+  const [signalsError, setSignalsError] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [lbAttempt, setLbAttempt] = useState(0);
+  const [lbFailed, setLbFailed] = useState(false);
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
   const [chartStockOptions, setChartStockOptions] = useState(cachedInit?.chartStockOptions ?? []);
   const [chartTicker, setChartTicker] = useState(initTicker);
@@ -110,13 +116,15 @@ const Home = () => {
       const nextStats = payload?.stats ?? null;
       setSignals(nextSignals);
       if (nextStats) setSignalStats(nextStats);
+      setSignalsError(false);
       persistDashboard({
         signals: nextSignals,
         signalStats: nextStats,
         signalsReady: true,
       });
     } catch {
-      /* keep what is on screen; the next scheduled update retries */
+      /* anything already on screen stays */
+      setSignalsError(true);
     } finally {
       setSignalsReady(true);
     }
@@ -210,17 +218,20 @@ const Home = () => {
     const silent = isDashboardCacheFresh(user?.id) && hasDashboardContent();
 
     Promise.all([
-      apiClient.get('/stocks').catch(() => ({ data: [] })),
-      apiClient.get('/portfolio').catch(() => ({ data: null })),
-      apiClient.get('/feed').catch(() => ({ data: [] })),
+      apiClient.get('/stocks'),
+      apiClient.get('/portfolio'),
+      apiClient.get('/feed'),
     ])
       .then(([stocksRes, portfolioRes, feedRes]) => {
         if (cancelled) return;
         const rawList = Array.isArray(stocksRes.data) ? stocksRes.data : [];
         applyDashboardBootstrap(rawList, portfolioRes.data, feedRes.data, silent);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [user?.id, applyDashboardBootstrap]);
+  }, [user?.id, applyDashboardBootstrap, attempt]);
 
   useEffect(() => {
     const home = getDashboardCache();
@@ -368,21 +379,15 @@ const Home = () => {
       .get(`/leaderboard?period=${period}`)
       .then((r) => {
         const rows = Array.isArray(r.data) ? r.data : [];
+        setLbFailed(false);
         setLeaderboardData((prev) => {
           const next = { ...prev, [period]: rows };
           persistDashboard({ leaderboardData: next });
           return next;
         });
       })
-      .catch(() => {
-        setLeaderboardData((prev) => {
-          if (prev[period] !== undefined) return prev;
-          const next = { ...prev, [period]: [] };
-          persistDashboard({ leaderboardData: next });
-          return next;
-        });
-      });
-  }, [period, persistDashboard]);
+      .catch(() => setLbFailed(true));
+  }, [period, persistDashboard, lbAttempt]);
 
   useEffect(() => {
     const home = getDashboardCache();
@@ -420,7 +425,7 @@ const Home = () => {
     },
   });
 
-  const balance = portfolioStats?.balance ?? user?.virtualBalance ?? 1000000;
+  const balance = portfolioStats?.balance ?? 0;
   const totalPnl = portfolioStats?.totalPnl ?? 0;
 
   const currentLb = (leaderboardData[period] || []).slice(0, 10);
@@ -442,6 +447,26 @@ const Home = () => {
     if (!tickerFull) return;
     navigate(`${APP_BASE}/stocks?ticker=${encodeURIComponent(tickerFull)}`);
   };
+
+  if (!portfolioStats) {
+    return (
+      <div className="page fade-in" id="homePage">
+        <h1 className="page-title">Dashboard</h1>
+        <PageState
+          error={loadFailed && 'We could not load your dashboard.'}
+          onRetry={() => {
+            setLoadFailed(false);
+            setAttempt((n) => n + 1);
+            loadSignals();
+            loadNews();
+            setLbAttempt((n) => n + 1);
+          }}
+        >
+          Loading your dashboard…
+        </PageState>
+      </div>
+    );
+  }
 
   return (
     <div className="page fade-in" id="homePage">
@@ -569,8 +594,8 @@ const Home = () => {
               <h2 id="dashboard-signals-heading" className="dashboard-section-title">ML signals</h2>
               <p className="dashboard-section-desc">
                 {signalStats != null
-                  ? `Showing 5 of ${signalStats.total} live ML signals · updates every 5 min`
-                  : 'Live ML predictions · updates every 5 min'}
+                  ? `Showing ${signals.length} of ${signalStats.total} stored signals`
+                  : 'Stored buy, hold and sell signals'}
               </p>
             </div>
           </div>
@@ -622,11 +647,9 @@ const Home = () => {
                 })}
               </div>
           ) : (
-            <div style={{ color: 'var(--text3)', fontSize: '0.85rem' }}>
-              {!signalsReady
-                ? 'Loading signals…'
-                : 'No signals yet. Check back in a few minutes.'}
-        </div>
+            <PageState error={signalsError && 'We could not load signals.'} onRetry={loadSignals}>
+              {!signalsReady ? 'Loading signals…' : 'No signals yet.'}
+            </PageState>
           )}
         </section>
       </div>
@@ -700,9 +723,12 @@ const Home = () => {
           </div>
           <div id="leaderboardContent" className="dashboard-lb-body">
             {currentLb.length === 0 ? (
-              <div style={{ padding: '16px', color: 'var(--text3)', fontSize: '0.85rem' }}>
+              <PageState
+                error={lbFailed && 'We could not load the leaderboard.'}
+                onRetry={() => { setLbFailed(false); setLbAttempt((n) => n + 1); }}
+              >
                 {leaderboardData[period] === undefined ? 'Loading leaderboard…' : 'No leaderboard data yet.'}
-              </div>
+              </PageState>
             ) : (
               <>
                 {podiumEntries.length > 0 && (

@@ -17,6 +17,7 @@ import {
 } from '../utils/appCache';
 import MarketChart from '../components/MarketChart';
 import PriceAlertModal from '../components/PriceAlertModal';
+import PageState from '../components/PageState';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import useChartLivePoll from '../hooks/useChartLivePoll';
@@ -105,6 +106,10 @@ const Stocks = () => {
   );
   const [loading, setLoading] = useState(!isStocksListFresh(user?.id));
   const [selectedStock, setSelectedStock] = useState(null);
+  const [listFailed, setListFailed] = useState(false);
+  const [detailFailed, setDetailFailed] = useState(false);
+  const [sentimentFailed, setSentimentFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showPriceAlertModal, setShowPriceAlertModal] = useState(false);
   const [stockAlerts, setStockAlerts] = useState([]);
@@ -133,7 +138,7 @@ const Stocks = () => {
       const list = Array.isArray(r.data) ? r.data : [];
       setStocksData(list);
       setStocksListCache({ list, userId: user?.id });
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(() => setListFailed(true)).finally(() => setLoading(false));
 
     apiClient.get('/watchlist').then((r) => {
       const wl = r.data.map((s) => s.ticker);
@@ -145,7 +150,7 @@ const Stocks = () => {
         if (saved) setWatchlist(JSON.parse(saved));
       }
     });
-  }, [user?.id]);
+  }, [user?.id, attempt]);
 
   const detailFetchRef = useRef(null);
 
@@ -163,7 +168,9 @@ const Stocks = () => {
       setSelectedStock(detail);
       setChartLoading(false);
     }
-    if (cached?.sentiment) setSentiment(cached.sentiment);
+    setSentiment(cached?.sentiment ?? null);
+    setSentimentFailed(false);
+    setDetailFailed(false);
     const silent = Boolean(cached?.detail) && isStockDetailFresh(ticker, user?.id);
     if (!silent) setChartLoading(true);
     if (detailFetchRef.current === ticker) return;
@@ -181,7 +188,7 @@ const Stocks = () => {
         });
         setStockDetailCache(ticker, { detail: r.data, sentiment: cached?.sentiment });
       })
-      .catch(() => {})
+      .catch(() => setDetailFailed(true))
       .finally(() => {
         if (detailFetchRef.current === ticker) detailFetchRef.current = null;
         setChartLoading(false);
@@ -191,13 +198,8 @@ const Stocks = () => {
       setSentiment(r.data);
       const prev = getStockDetailCache(ticker);
       setStockDetailCache(ticker, { detail: prev?.detail, sentiment: r.data });
-    }).catch(() => {
-      const fallback = { bullish: 60, neutral: 25, bearish: 15, total: 0, userVote: null };
-      setSentiment(fallback);
-      const prev = getStockDetailCache(ticker);
-      setStockDetailCache(ticker, { detail: prev?.detail, sentiment: fallback });
-    });
-  }, [ticker, user?.id]);
+    }).catch(() => setSentimentFailed(true));
+  }, [ticker, user?.id, attempt]);
 
   useEffect(() => {
     if (!selectedStock?.id) {
@@ -324,7 +326,24 @@ const Stocks = () => {
     setTimeout(() => setTradeToast(''), 3000);
   };
 
-  if (ticker && selectedStock) {
+  const retry = () => {
+    setListFailed(false);
+    setLoading(!stocksData.length);
+    setAttempt((n) => n + 1);
+  };
+
+  if (ticker && selectedStock?.ticker !== ticker) {
+    return (
+      <div className="page stock-detail-view fade-in">
+        <button className="stock-back" onClick={() => setSearchParams({})}>← Back to Stocks</button>
+        <PageState error={detailFailed && 'We could not load this stock.'} onRetry={retry}>
+          Loading stock…
+        </PageState>
+      </div>
+    );
+  }
+
+  if (ticker) {
     const s = selectedStock;
     const pl = s.change >= 0;
     const sig = s.latestSignal;
@@ -365,7 +384,7 @@ const Stocks = () => {
               <h2>{s.displayTicker}</h2>
               <div style={{ fontSize: '.82rem', color: 'var(--text2)' }}>{s.name} · {s.sector}</div>
             </div>
-            <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <div>
                 <div className={`price mono ${pl ? 'positive' : 'negative'}`}>₹{s.price.toFixed(2)}</div>
                 <div className={`mono ${pl ? 'positive' : 'negative'}`} style={{ fontSize: '.9rem' }}>
@@ -417,10 +436,7 @@ const Stocks = () => {
               />
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text3)', textAlign: 'center', padding: '0 12px' }}>
-                No chart rows in the database for this ticker yet. From the project root run:{' '}
-                <code style={{ marginLeft: '4px', fontSize: '0.75rem' }}>docker compose exec core-api npm run import-history</code>
-                {' '}to load ~2 years of OHLC from Yahoo, or re-seed:{' '}
-                <code style={{ fontSize: '0.75rem' }}>docker compose exec core-api npm run seed</code>
+                No price history for this stock yet.
               </div>
             )}
           </div>
@@ -429,6 +445,11 @@ const Stocks = () => {
         {/* Sentiment Meter */}
         <div className="card" style={{ marginTop: '16px' }}>
           <div className="card-title">Community Sentiment</div>
+          {!sentiment && (
+            <PageState error={sentimentFailed && 'Sentiment is not available right now.'} onRetry={retry}>
+              Loading sentiment…
+            </PageState>
+          )}
           {sentiment && (
             <>
               <div className="sentiment-meter">
@@ -564,8 +585,13 @@ const Stocks = () => {
 
       <div className="card">
         <div className="table-wrap">
-          {loading ? (
-            <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text3)' }}>Loading stocks...</div>
+          {filteredStocks.length === 0 ? (
+            <PageState error={listFailed && !stocksData.length && 'We could not load stocks.'} onRetry={retry}>
+              {loading ? 'Loading stocks…'
+                : stocksData.length === 0 ? 'No stocks are listed yet.'
+                : searchQuery ? 'No stocks match your search.'
+                : 'Your watchlist is empty. Tap a star to add a stock.'}
+            </PageState>
           ) : (
             <table className="data-table">
               <thead>
