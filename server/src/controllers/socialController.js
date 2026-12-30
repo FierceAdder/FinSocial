@@ -1,6 +1,7 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { buildUserTradingStats } = require('../utils/userStats');
+const { recordFor } = require('../services/standings');
 
 const PUBLIC_USER_SELECT = {
   id: true,
@@ -94,6 +95,7 @@ exports.getUserStats = async (req, res) => {
         userId: user.id,
         period: 'alltime',
         ...live,
+        replay: await recordFor(user.id),
       },
       isFollowing: !!followRow,
     });

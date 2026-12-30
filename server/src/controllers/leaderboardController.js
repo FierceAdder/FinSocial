@@ -1,15 +1,16 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
+const { PERIOD_DAYS } = require('../services/standings');
 
 exports.getLeaderboard = async (req, res) => {
   try {
     const period = req.query.period || 'weekly';
-    if (!['weekly', 'monthly', 'alltime'].includes(period)) {
+    if (!Object.keys(PERIOD_DAYS).includes(period)) {
       return res.status(400).json({ error: 'period must be weekly, monthly, or alltime' });
     }
 
     const snapshots = await prisma.leaderboardSnapshot.findMany({
-      where: { period },
+      where: { period, calls: { not: null } }, // rows from the old return-based board have none
       include: {
         user: {
           select: {
@@ -19,12 +20,11 @@ exports.getLeaderboard = async (req, res) => {
             lastName: true,
             avatarUrl: true,
             isVerified: true,
-            experienceLevel: true,
+            verifiedReason: true,
           },
         },
       },
       orderBy: { rank: 'asc' },
-      take: 10,
     });
 
     res.json(snapshots);

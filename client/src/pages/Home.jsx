@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import useStore from '../store';
 import apiClient from '../api/client';
 import { useSocket } from '../hooks/useSocket';
@@ -9,6 +9,7 @@ import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
+import Leaderboard from '../components/Leaderboard';
 import PageState from '../components/PageState';
 import SignalSummary from '../components/SignalSummary';
 import { APP_BASE } from '../constants/routes';
@@ -47,12 +48,10 @@ const Home = () => {
   const hasInitialChart = (initChartCached?.base?.length > 0)
     || (cachedInit?.chartBaseHistory?.length > 0);
 
-  const [period, setPeriod] = useState('weekly');
   const [trendingTickers, setTrendingTickers] = useState(cachedInit?.trendingTickers ?? []);
   const [topStock, setTopStock] = useState(cachedInit?.topStock ?? null);
   const [portfolioStats, setPortfolioStats] = useState(cachedInit?.portfolioStats ?? null);
   const [feedItems, setFeedItems] = useState(cachedInit?.feedItems ?? []);
-  const [leaderboardData, setLeaderboardData] = useState(cachedInit?.leaderboardData ?? {});
   const [signals, setSignals] = useState(cachedInit?.signals ?? []);
   const [chartRange, setChartRange] = useState(cachedInit?.chartRange ?? '2y');
   const [chartData, setChartData] = useState([]);
@@ -67,8 +66,6 @@ const Home = () => {
   const [signalsError, setSignalsError] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [lbAttempt, setLbAttempt] = useState(0);
-  const [lbFailed, setLbFailed] = useState(false);
   const [stocksState, setStocksState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
   const [feedState, setFeedState] = useState(cachedInit?.feedItems?.length ? 'ok' : 'loading');
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
@@ -306,21 +303,6 @@ const Home = () => {
   }, [chartRange, chartBaseHistory]);
 
   useEffect(() => {
-    apiClient
-      .get(`/leaderboard?period=${period}`)
-      .then((r) => {
-        const rows = Array.isArray(r.data) ? r.data : [];
-        setLbFailed(false);
-        setLeaderboardData((prev) => {
-          const next = { ...prev, [period]: rows };
-          persistDashboard({ leaderboardData: next });
-          return next;
-        });
-      })
-      .catch(() => setLbFailed(true));
-  }, [period, persistDashboard, lbAttempt]);
-
-  useEffect(() => {
     const home = getDashboardCache();
     const hasNews = (home.newsArticles?.length > 0) || (newsArticles.length > 0);
     const silent = isDashboardCacheFresh(user?.id) && hasNews;
@@ -356,10 +338,6 @@ const Home = () => {
   const balance = portfolioStats?.balance ?? 0;
   const totalPnl = portfolioStats?.totalPnl ?? 0;
 
-  const currentLb = (leaderboardData[period] || []).slice(0, 10);
-  const podiumEntries = currentLb.slice(0, 3);
-  const leaderboardRest = currentLb.slice(3);
-
   const chartLabel =
     chartStockOptions.find((o) => o.ticker === chartTicker)?.label ||
     chartTicker.replace(/\.NS$/i, '');
@@ -387,7 +365,6 @@ const Home = () => {
             retryPanels();
             loadSignals();
             loadNews();
-            setLbAttempt((n) => n + 1);
           }}
         >
           Loading your dashboard…
@@ -624,146 +601,11 @@ const Home = () => {
           </div>
         </div>
 
-        {/* Leaderboard */}
-        <div className="card leaderboard-card">
-          <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>🏆 Community Leaderboard</span>
-            <div className="leaderboard-tabs">
-              <button className={`lb-tab ${period === 'weekly' ? 'active' : ''}`} onClick={() => setPeriod('weekly')}>Weekly</button>
-              <button className={`lb-tab ${period === 'monthly' ? 'active' : ''}`} onClick={() => setPeriod('monthly')}>Monthly</button>
-              <button className={`lb-tab ${period === 'alltime' ? 'active' : ''}`} onClick={() => setPeriod('alltime')}>All Time</button>
-            </div>
-          </div>
-          <div id="leaderboardContent" className="dashboard-lb-body">
-            {currentLb.length === 0 ? (
-              <PageState
-                error={lbFailed && 'We could not load the leaderboard.'}
-                onRetry={() => { setLbFailed(false); setLbAttempt((n) => n + 1); }}
-              >
-                {leaderboardData[period] === undefined ? 'Loading leaderboard…' : 'No leaderboard data yet.'}
-              </PageState>
-            ) : (
-              <>
-                {podiumEntries.length > 0 && (
-                  <LeaderboardPodium
-                    entries={podiumEntries}
-                    currentUserId={user?.id}
-                  />
-                )}
-                {leaderboardRest.length > 0 && (
-                  <div className="dashboard-lb-scroll">
-                    {leaderboardRest.map((entry) => (
-                      <LeaderboardRow
-                        key={entry.id}
-                        entry={entry}
-                        currentUserId={user?.id}
-                      />
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+        <Leaderboard />
       </div>
     </div>
   );
 };
-
-function profileIdForLbEntry(entry) {
-  return entry.user?.id ?? entry.userId;
-}
-
-function winRatioLabel(entry) {
-  return entry.winRate != null ? `${Math.round(entry.winRate * 100)}% win ratio` : '— win ratio';
-}
-
-function LeaderboardRow({ entry, currentUserId }) {
-  const u = entry.user;
-  const profileId = profileIdForLbEntry(entry);
-  const fullName = u ? `${u.firstName} ${u.lastName}` : 'Unknown';
-  const isYou = profileId === currentUserId;
-  const rowClass = `lb-row ${isYou ? 'lb-you' : ''}`;
-  const rowBody = (
-    <>
-      <div className="lb-rank">{entry.rank}</div>
-      <div className="lb-avatar">{u?.firstName?.[0]}{u?.lastName?.[0]}</div>
-      <div className="lb-info">
-        <div className="lb-name">
-          {fullName}{u?.isVerified && ' ✓'}{isYou && ' (You)'}
-        </div>
-        <div className="lb-stats">
-          {entry.tradeCount} trades · {winRatioLabel(entry)}
-        </div>
-      </div>
-      <div className={`lb-returns mono ${entry.returnsPct >= 0 ? 'positive' : 'negative'}`}>
-        {entry.returnsPct >= 0 ? '+' : ''}{entry.returnsPct.toFixed(2)}%
-      </div>
-    </>
-  );
-  if (profileId) {
-    return (
-      <Link
-        to={`${APP_BASE}/profile/${profileId}`}
-        className={rowClass}
-        style={{ textDecoration: 'none', color: 'inherit' }}
-      >
-        {rowBody}
-      </Link>
-    );
-  }
-  return <div className={rowClass}>{rowBody}</div>;
-}
-
-const PODIUM_ORDER = [
-  { place: 2, medal: '🥈', pedestal: 'lb-podium-pedestal--silver', slot: 'lb-podium-slot--silver' },
-  { place: 1, medal: '🥇', pedestal: 'lb-podium-pedestal--gold', slot: 'lb-podium-slot--gold' },
-  { place: 3, medal: '🥉', pedestal: 'lb-podium-pedestal--bronze', slot: 'lb-podium-slot--bronze' },
-];
-
-function LeaderboardPodium({ entries, currentUserId }) {
-  const byRank = new Map(entries.map((e) => [e.rank, e]));
-  const slots = PODIUM_ORDER
-    .map(({ place, medal, pedestal, slot }) => {
-      const entry = byRank.get(place);
-      if (!entry) return null;
-      const u = entry.user;
-      const profileId = profileIdForLbEntry(entry);
-      const fullName = u ? `${u.firstName} ${u.lastName}` : 'Unknown';
-      const isYou = profileId === currentUserId;
-      const inner = (
-        <div className={`lb-podium-slot ${slot}`}>
-          <div className="lb-podium-medal" aria-hidden>{medal}</div>
-          <div className="lb-podium-av">{u?.firstName?.[0]}{u?.lastName?.[0]}</div>
-          <div className="lb-podium-name" title={fullName}>
-            {fullName.split(' ')[0]}{isYou && ' · You'}
-          </div>
-          <div className={`lb-podium-return mono ${entry.returnsPct >= 0 ? 'positive' : 'negative'}`}>
-            {entry.returnsPct >= 0 ? '+' : ''}{entry.returnsPct.toFixed(1)}%
-          </div>
-          <div className={`lb-podium-pedestal ${pedestal}`}>
-            <span className="lb-podium-place mono">{place}</span>
-          </div>
-        </div>
-      );
-      if (profileId) {
-        return (
-          <Link
-            key={entry.id}
-            to={`${APP_BASE}/profile/${profileId}`}
-            className="lb-podium-link"
-            style={{ textDecoration: 'none', color: 'inherit' }}
-          >
-            {inner}
-          </Link>
-        );
-      }
-      return <div key={entry.id} className="lb-podium-link">{inner}</div>;
-    })
-    .filter(Boolean);
-
-  return <div className="lb-podium" role="list" aria-label="Top 3 traders">{slots}</div>;
-}
 
 function timeAgo(date) {
   const seconds = Math.floor((new Date() - new Date(date)) / 1000);

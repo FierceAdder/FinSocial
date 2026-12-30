@@ -4,6 +4,7 @@ import { UserCheck, UserPlus, TrendingUp, BarChart2, Award, ArrowLeft, Pencil, X
 import apiClient from '../api/client';
 import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
+import MentorBadge from '../components/MentorBadge';
 
 /* ── helpers ─────────────────────────────────────────── */
 const initials = (u) =>
@@ -111,6 +112,34 @@ function BioEditModal({ bio, saving, onClose, onChange, onSave }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function ReplayCard({ record, isOwnProfile }) {
+  const who = isOwnProfile ? 'You have' : 'This player has';
+  let body;
+  if (!record) body = <p>We could not load this record.</p>;
+  else if (record.hitRate == null) {
+    const left = 20 - record.n;
+    body = (
+      <p>
+        {who} made {record.n} {record.n === 1 ? 'call' : 'calls'}. The score shows after {left} more.
+      </p>
+    );
+  } else {
+    body = (
+      <div className="profile-stats-row">
+        <StatPill label="Right" value={`${Math.round(record.hitRate * 100)}%`} sub={`${record.correct} of ${record.n} calls`} />
+        <StatPill label="Calls" value={record.n} />
+        <StatPill label="Baseline" value={`${Math.round(record.baseline * 100)}%`} sub="Always giving the most common answer" />
+      </div>
+    );
+  }
+  return (
+    <section className="profile-replay">
+      <h2 className="profile-section-title">Blind Replay record (all time)</h2>
+      {body}
+    </section>
   );
 }
 
@@ -307,11 +336,10 @@ const Profile = () => {
           <div className="profile-hero-info">
             <div className="profile-hero-name">
               {fullName}
-              {isVerified && (
-                <span className="verified-badge" title={verifiedReason || 'Verified Trader'}>✓</span>
-              )}
+              {isVerified && <MentorBadge reason={verifiedReason} />}
             </div>
             <div className="profile-hero-username">@{username}</div>
+            {isVerified && verifiedReason && <p className="mentor-reason">Mentor: {verifiedReason}</p>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className={`badge ${levelColor(experienceLevel)}`}>
                 {levelLabel(experienceLevel)}
@@ -353,9 +381,12 @@ const Profile = () => {
         )}
       </div>
 
+      <ReplayCard record={stats?.replay} isOwnProfile={isOwnProfile} />
+
+      <h2 className="profile-section-title">Practice trading (does not count towards the leaderboard)</h2>
       <div className="profile-stats-row">
         <StatPill
-          label="All-time Return"
+          label="Practice Return"
           value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '—'}
           sub={returnsPct != null ? (returnsPct >= 0 ? '▲ Profitable' : '▼ In loss') : 'No data yet'}
         />
