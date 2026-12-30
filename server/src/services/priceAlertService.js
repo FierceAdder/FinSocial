@@ -92,7 +92,9 @@ async function evaluatePriceAlertsForStock(stockId, previousPrice, currentPrice)
       },
     });
 
-    notificationQueue.add({ notificationId: notification.id });
+    notificationQueue.add({ notificationId: notification.id }).catch((err) => {
+      logger.warn('[PriceAlert] Failed to queue notification', { error: err.message });
+    });
 
     if (global.io) {
       global.io.to(`user:${alert.userId}`).emit('notification:new', {

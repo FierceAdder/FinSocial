@@ -73,7 +73,7 @@ const TradeModal = ({ stock, onClose, onTraded }) => {
           </div>
           <div className="form-group">
             <label className="form-label">Reason (optional)</label>
-            <input className="form-input" type="text" placeholder="e.g. Breakout above 200DMA"
+            <input className="form-input" type="text" placeholder="e.g. Breakout above 200DMA" maxLength={280}
               value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
           <div className="trade-total">

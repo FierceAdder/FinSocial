@@ -2,10 +2,14 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { notificationQueue } = require('../jobs/index');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
+const { applyTrade, TradeRefused } = require('../services/tradeService');
+
+const MAX_QUANTITY = 1000000;
+const MAX_REASON_LENGTH = 280;
 
 exports.executeTrade = async (req, res) => {
   try {
-    const { stockId, side, quantity, reason, parentTradeId } = req.body;
+    const { stockId, side, quantity, reason, parentTradeId } = req.body || {};
     const userId = req.user.userId;
 
     if (!['BUY', 'SELL'].includes(side)) {
@@ -15,98 +19,53 @@ exports.executeTrade = async (req, res) => {
       return res.status(400).json({ error: 'quantity must be a positive integer' });
     }
 
+    if (quantity > MAX_QUANTITY) {
+      return res.status(400).json({ error: 'quantity cannot be more than 10,00,000' });
+    }
+    if (reason != null && typeof reason !== 'string') {
+      return res.status(400).json({ error: 'reason must be text' });
+    }
+    if (reason && reason.length > MAX_REASON_LENGTH) {
+      return res.status(400).json({ error: `Reason is too long. Keep it to ${MAX_REASON_LENGTH} characters or fewer.` });
+    }
+    if (typeof stockId !== 'string') {
+      return res.status(400).json({ error: 'stockId is required' });
+    }
+
     const stock = await prisma.stock.findUnique({ where: { id: stockId } });
     if (!stock) return res.status(404).json({ error: 'Stock not found' });
+    if (!Number.isFinite(stock.price) || stock.price <= 0) {
+      return res.status(400).json({ error: 'This stock has no valid price right now' });
+    }
 
-    const totalValue = stock.price * quantity;
+    const result = await prisma.$transaction((tx) =>
+      applyTrade(tx, { userId, stock, side, quantity, reason, parentTradeId }));
 
-    const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: userId } });
-
-      let holding = await tx.portfolioHolding.findUnique({
-        where: { userId_stockId: { userId, stockId } }
-      });
-
-      if (side === 'BUY') {
-        if (user.virtualBalance < totalValue) {
-          throw new Error('Insufficient balance');
-        }
-
-        await tx.user.update({
-          where: { id: userId },
-          data: { virtualBalance: user.virtualBalance - totalValue }
-        });
-
-        if (holding) {
-          const newTotalQty = holding.totalQuantity + quantity;
-          const newAvgCost = ((holding.totalQuantity * holding.averageCost) + totalValue) / newTotalQty;
-          holding = await tx.portfolioHolding.update({
-            where: { id: holding.id },
-            data: { totalQuantity: newTotalQty, averageCost: newAvgCost }
-          });
-        } else {
-          holding = await tx.portfolioHolding.create({
-            data: { userId, stockId, totalQuantity: quantity, averageCost: stock.price }
-          });
-        }
-      } else if (side === 'SELL') {
-        if (!holding || holding.totalQuantity < quantity) {
-          throw new Error('Insufficient holding quantity');
-        }
-
-        await tx.user.update({
-          where: { id: userId },
-          data: { virtualBalance: user.virtualBalance + totalValue }
-        });
-
-        const newTotalQty = holding.totalQuantity - quantity;
-        if (newTotalQty === 0) {
-          await tx.portfolioHolding.delete({ where: { id: holding.id } });
-          holding = null;
-        } else {
-          holding = await tx.portfolioHolding.update({
-            where: { id: holding.id },
-            data: { totalQuantity: newTotalQty }
-          });
-        }
-      }
-
-      const trade = await tx.trade.create({
+    // The trade is committed. Nothing below may report it as failed, or the user retries and trades twice.
+    try {
+      // Create anonymized feed event
+      const feedEvent = await prisma.feedEvent.create({
         data: {
           userId,
-          stockId,
-          side,
-          quantity,
-          executionPrice: stock.price,
-          totalValue,
-          reason: reason || null,
-          parentTradeId: parentTradeId || null,
+          type: 'trade',
+          refId: result.trade.id,
+          payload: {
+            side,
+            quantity,
+            ticker: stock.displayTicker,
+            stockName: stock.name,
+            price: stock.price,
+            reason: reason || null,
+          },
+          isPublic: true,
         }
       });
 
-      return { trade, holding, newBalance: side === 'BUY' ? user.virtualBalance - totalValue : user.virtualBalance + totalValue };
-    });
-
-    // Create anonymized feed event
-    const feedEvent = await prisma.feedEvent.create({
-      data: {
-        userId,
-        type: 'trade',
-        refId: result.trade.id,
-        payload: {
-          side,
-          quantity,
-          ticker: stock.displayTicker,
-          stockName: stock.name,
-          price: stock.price,
-          reason: reason || null,
-        },
-        isPublic: true,
+      if (global.io) {
+        global.io.emit('feed:new', sanitizeFeedEvent(feedEvent, null));
       }
-    });
-
-    if (global.io) {
-      global.io.emit('feed:new', sanitizeFeedEvent(feedEvent, null));
+    } catch (feedErr) {
+      logger.warn('Failed to publish trade to the feed', { error: feedErr.message });
     }
 
     // Create a notification for the user confirming the trade
@@ -119,7 +78,9 @@ exports.executeTrade = async (req, res) => {
           body: `Your ${side.toLowerCase()} order for ${quantity} shares of ${stock.displayTicker} at ₹${stock.price.toFixed(2)} was executed.`,
         },
       });
-      notificationQueue.add({ notificationId: notification.id });
+      notificationQueue.add({ notificationId: notification.id }).catch((err) => {
+        logger.warn('Failed to queue trade notification', { error: err.message });
+      });
     } catch (notifErr) {
       logger.warn('Failed to create trade notification', { error: notifErr.message });
     }
@@ -127,8 +88,11 @@ exports.executeTrade = async (req, res) => {
     logger.info('Trade executed', { userId, stockId, side, quantity });
     res.json(result);
   } catch (error) {
+    if (error instanceof TradeRefused) {
+      return res.status(400).json({ error: error.message });
+    }
     logger.error('executeTrade error', { error: error.message });
-    res.status(400).json({ error: error.message });
+    res.status(500).json({ error: 'Something went wrong. Please check your portfolio before trying again.' });
   }
 };
 
