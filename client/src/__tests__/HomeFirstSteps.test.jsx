@@ -37,8 +37,8 @@ describe('Home while /auth/first-steps is slow', () => {
     steps = new Promise((resolve) => { answer = resolve; });
     visit();
     await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
-    expect(screen.queryByText('Virtual Balance')).toBeNull();
-    expect(await screen.findByText('Virtual Balance', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Practice cash/)).toBeNull();
+    expect(await screen.findByText(/Practice cash/, {}, { timeout: 3000 })).toBeInTheDocument();
     await act(async () => answer({ data: { playedRound: false, askedQuestion: false, placedTrade: false, dismissed: false } }));
     expect(card()).toBeNull();
   });
@@ -50,7 +50,7 @@ describe('Home while /auth/first-steps is slow', () => {
     first.unmount();
     steps = never;
     visit();
-    expect(screen.getByText('Virtual Balance')).toBeInTheDocument();
+    expect(screen.getByText(/Practice cash/)).toBeInTheDocument();
     expect(card()).toBeInTheDocument();
   });
 });

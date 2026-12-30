@@ -13,6 +13,7 @@ import {
 import MarketChart from '../components/MarketChart';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
+import Term from '../components/Term';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { historyToChartData, sliceHistoryForRange } from '../utils/chartHistory';
 import useMarketDate, { formatMarketDate } from '../hooks/useMarketDate';
@@ -105,7 +106,7 @@ const Hindsight = () => {
       setCachedChartForTicker(selectedTicker, { base: hist });
       if (scenario.current === asked) applyHistoryToState(hist, r.data.price, tickers);
     } catch {
-      setLoadError('We could not load history for this stock. Try again.');
+      setLoadError('We could not load past prices for this share. Try again.');
     } finally {
       setLoading(false);
     }
@@ -147,20 +148,21 @@ const Hindsight = () => {
   return (
     <div className="page fade-in">
       <div style={{ marginBottom: '16px' }}>
-        <h1 className="page-title">Hindsight</h1>
+        <h1 className="page-title"><Term id="hindsight">Hindsight</Term></h1>
         <p style={{ color: 'var(--text2)', fontSize: '0.9rem', marginTop: '4px' }}>
-          Replay a past date and see how a virtual trade would have done by the market date{marketDay ? `, ${marketDay}` : ''}.
+          Pick a past date, pretend you traded then, and see how it would have turned out by the{' '}
+          <Term id="market-date">market date</Term>{marketDay ? `, ${marketDay}` : ''}.
         </p>
       </div>
 
       <div className="grid-2">
         <div className="card" style={{ padding: '20px' }}>
-          <div className="card-title">Configure scenario</div>
+          <div className="card-title">Set up your what-if</div>
           <div className="form-group">
-            <label className="form-label">Stock</label>
+            <label className="form-label">Share</label>
             <select className="form-input" value={selectedTicker} onChange={(e) => { setSelectedTicker(e.target.value); clearScenario(); }}>
               {tickers.length > 0 ? tickers.map((t) => (
-                <option key={t.ticker} value={t.ticker}>{t.display} — ₹{t.currentPrice?.toFixed(0)}</option>
+                <option key={t.ticker} value={t.ticker}>{t.display}: ₹{t.currentPrice?.toFixed(0)}</option>
               )) : (
                 ['RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', 'INFY.NS', 'SBIN.NS'].map((t) => (
                   <option key={t} value={t}>{t.replace('.NS', '')}</option>
@@ -185,18 +187,21 @@ const Hindsight = () => {
             onClick={loadHistory}
             disabled={!marketDate || !selectedDate || selectedDate >= marketDate || !selectedTicker || loading}
           >
-            {loading ? 'Loading history...' : 'Load historical view'}
+            {loading ? 'Loading past prices...' : 'Show past prices'}
           </button>
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
         </div>
 
         {tradeDate && (
           <div className="card" style={{ padding: '20px' }}>
-            <div className="card-title">Place historical trade</div>
+            <div className="card-title">Make a pretend trade</div>
             <div style={{ marginBottom: '12px', padding: '12px', background: 'var(--blue-bg)', borderRadius: 'var(--radius)', fontSize: '0.85rem' }}>
               <div><strong>Price on {selectedDate}:</strong> <span className="mono">₹{tradePrice?.toFixed(2)}</span></div>
               <div><strong>Price on {priceDay}:</strong> <span className="mono">₹{currentPrice?.toFixed(2)}</span></div>
             </div>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text2)', marginBottom: '8px' }}>
+              BUY: you gain if the price went up after that day. SELL: you gain if it went down.
+            </p>
             <div className="trade-tabs" style={{ marginBottom: '12px' }}>
               <button
                 type="button"
@@ -216,15 +221,15 @@ const Hindsight = () => {
               </button>
             </div>
             <div className="form-group">
-              <label className="form-label">Quantity</label>
+              <label className="form-label">How many shares</label>
               <input className="form-input" type="number" min="1" value={tradeQty} onChange={(e) => setTradeQty(parseInt(e.target.value))} />
             </div>
             <div className="trade-total">
-              <span>Historical Investment</span>
+              <span>Money put in</span>
               <strong className="mono">₹{(tradePrice * tradeQty)?.toFixed(2)}</strong>
             </div>
             <button className="btn btn-primary" style={{ width: '100%', marginTop: '12px' }} onClick={calculateResult}>
-              Calculate performance
+              See how it did
             </button>
           </div>
         )}
@@ -232,35 +237,35 @@ const Hindsight = () => {
 
       {result && (
         <div className={`card result-card ${parseFloat(result.pnl) >= 0 ? 'result-win' : 'result-loss'}`} style={{ marginTop: '20px', padding: '20px' }}>
-          <div className="card-title">Hindsight result</div>
+          <div className="card-title">Your result</div>
           <div className="result-grid">
             <div className="result-item">
-              <div className="result-label">Invested ({selectedDate})</div>
+              <div className="result-label">Put in on {selectedDate}</div>
               <div className="result-val mono">₹{result.invested}</div>
             </div>
             <div className="result-item">
-              <div className="result-label">Value on {priceDay}</div>
+              <div className="result-label">Worth on {priceDay}</div>
               <div className="result-val mono">₹{result.currentVal}</div>
             </div>
             <div className="result-item">
-              <div className="result-label">P&L</div>
+              <div className="result-label"><Term id="pnl">P&L</Term></div>
               <div className={`result-val mono ${parseFloat(result.pnl) >= 0 ? 'positive' : 'negative'}`} style={{ fontSize: '1.3rem', fontWeight: 800 }}>
                 {parseFloat(result.pnl) >= 0 ? '+' : ''}₹{result.pnl}
               </div>
             </div>
             <div className="result-item">
-              <div className="result-label">Returns</div>
+              <div className="result-label">Gain or loss</div>
               <div className={`result-val mono ${parseFloat(result.pnlPct) >= 0 ? 'positive' : 'negative'}`}>
                 {parseFloat(result.pnlPct) >= 0 ? '+' : ''}{result.pnlPct}%
               </div>
             </div>
             <div className="result-item">
-              <div className="result-label">Holding Period</div>
+              <div className="result-label">Days held</div>
               <div className="result-val">{result.daysBetween} days</div>
             </div>
             {result.annualized !== null && (
               <div className="result-item">
-                <div className="result-label">Annualized Return</div>
+                <div className="result-label">As a yearly rate</div>
                 <div className={`result-val mono ${parseFloat(result.annualized) >= 0 ? 'positive' : 'negative'}`}>
                   {parseFloat(result.annualized) >= 0 ? '+' : ''}{result.annualized}%
                 </div>
@@ -268,11 +273,12 @@ const Hindsight = () => {
             )}
           </div>
           <div className="result-verdict">
-            {parseFloat(result.pnlPct) > 20 ? '🚀 Outstanding! You would have crushed the market!' :
-             parseFloat(result.pnlPct) > 10 ? '🎉 Great call! Solid returns on this trade.' :
-             parseFloat(result.pnlPct) > 0 ? '✅ Modest gains. Better than keeping cash!' :
-             parseFloat(result.pnlPct) > -10 ? '😐 Small loss. Market timing is tough!' :
-             '📉 This one would have hurt. Keep learning!'}
+            {parseFloat(result.pnlPct) > 20 ? 'A very big gain on this trade.' :
+             parseFloat(result.pnlPct) > 10 ? 'A good gain on this trade.' :
+             parseFloat(result.pnlPct) > 0 ? 'A small gain.' :
+             parseFloat(result.pnlPct) === 0 ? 'No gain and no loss.' :
+             parseFloat(result.pnlPct) > -10 ? 'A small loss. Picking the right time is hard.' :
+             'A big loss. This one would have hurt.'}
           </div>
         </div>
       )}
@@ -280,7 +286,7 @@ const Hindsight = () => {
       {chartData.length > 0 && (
         <div className="card" style={{ marginTop: '20px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-            <div className="card-title" style={{ margin: 0 }}>{displayTicker} — up to {selectedDate}</div>
+            <div className="card-title" style={{ margin: 0 }}>{displayTicker}, up to {selectedDate}</div>
             <ChartRangeSelector value={chartRange} onChange={setChartRange} />
           </div>
           <ChartTypeSelector
@@ -290,6 +296,9 @@ const Hindsight = () => {
             onVolumeToggle={setShowVolume}
             className="chart-range-bar"
           />
+          <p style={{ fontSize: '0.78rem', color: 'var(--text2)', margin: '8px 0' }}>
+            <Term id="candlestick">Candles</Term> show how prices moved. Vol means <Term id="volume">volume</Term>.
+          </p>
           <div style={{ height: 280 }}>
             <MarketChart
               data={chartData}
@@ -302,7 +311,7 @@ const Hindsight = () => {
             />
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text3)', textAlign: 'center', marginTop: '8px' }}>
-            Marker shows your simulated trade date
+            The marker shows the day of your pretend trade
           </div>
         </div>
       )}

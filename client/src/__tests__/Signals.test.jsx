@@ -62,7 +62,7 @@ describe('Home', () => {
     render(<MemoryRouter><Home /></MemoryRouter>);
     expect(await screen.findByText('We could not load stocks.')).toBeTruthy();
     expect(screen.getByText('We could not load the community feed.')).toBeTruthy();
-    expect(screen.getByText('Virtual Balance')).toBeTruthy();
+    expect(screen.getByText(/Practice cash/)).toBeTruthy();
     expect(screen.queryByText('We could not load your dashboard.')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import apiClient from '../api/client';
 import PageState from './PageState';
 import { Tally } from './CallCard';
+import Term from './Term';
 import { APP_BASE } from '../constants/routes';
 import './calls.css';
 
@@ -28,7 +29,7 @@ export default function CallConsensus({ stock }) {
       ) : (
         <p>{state.counts ? <>Open calls: <Tally {...state.counts} /></> : 'No open calls on this stock yet.'}</p>
       )}
-      <p className="call-meta">People&apos;s practice guesses, not advice.</p>
+      <p className="call-meta"><Term id="buy-signal">BUY</Term> and <Term id="sell-signal">SELL</Term> calls are people&apos;s practice guesses, not advice.</p>
       <Link className="btn" to={`${APP_BASE}/signals?ticker=${encodeURIComponent(stock.ticker)}`}>Post a call</Link>
     </div>
   );

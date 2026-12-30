@@ -6,6 +6,7 @@ import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 import MentorBadge from '../components/MentorBadge';
 import Modal from '../components/Modal';
+import Term from '../components/Term';
 
 /* ── helpers ─────────────────────────────────────────── */
 const initials = (u) =>
@@ -108,13 +109,13 @@ function ReplayCard({ record, isOwnProfile }) {
       <div className="profile-stats-row">
         <StatPill label="Right" value={`${Math.round(record.hitRate * 100)}%`} sub={`${record.correct} of ${record.n} calls`} />
         <StatPill label="Calls" value={record.n} />
-        <StatPill label="Baseline" value={`${Math.round(record.baseline * 100)}%`} sub="Always giving the most common answer" />
+        <StatPill label={<Term id="baseline">Baseline</Term>} value={`${Math.round(record.baseline * 100)}%`} sub="Always giving the most common answer" />
       </div>
     );
   }
   return (
     <section className="profile-replay">
-      <h2 className="profile-section-title">Blind Replay record (all time)</h2>
+      <h2 className="profile-section-title"><Term id="blind-replay">Blind Replay</Term> record (all time)</h2>
       {body}
     </section>
   );
@@ -360,29 +361,29 @@ const Profile = () => {
 
       <ReplayCard record={stats?.replay} isOwnProfile={isOwnProfile} />
 
-      <h2 className="profile-section-title">Practice trading (does not count towards the leaderboard)</h2>
+      <h2 className="profile-section-title"><Term id="paper-trading">Practice trading</Term> (does not count towards the leaderboard)</h2>
       <div className="profile-stats-row">
         <StatPill
-          label="Practice Return"
-          value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '—'}
-          sub={returnsPct != null ? (returnsPct >= 0 ? '▲ Profitable' : '▼ In loss') : 'No data yet'}
+          label={<><Term id="pnl">Profit or loss</Term> on shares held</>}
+          value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '-'}
+          sub={returnsPct != null ? (returnsPct >= 0 ? '▲ Not losing' : '▼ Losing money') : 'No data yet'}
         />
         <StatPill
-          label="Win Ratio"
-          value={winRatioPct != null ? `${winRatioPct}%` : '—'}
+          label="Sales made at a profit"
+          value={winRatioPct != null ? `${winRatioPct}%` : '-'}
           sub={
             closedSellCount > 0
-              ? `${closedSellCount} closed sell${closedSellCount !== 1 ? 's' : ''}`
-              : 'No closed sells yet'
+              ? `Out of ${closedSellCount} sale${closedSellCount !== 1 ? 's' : ''}`
+              : 'No sales yet'
           }
         />
         <StatPill
-          label="Total Trades"
+          label="Trades made"
           value={tradeCount}
         />
         {portfolioValue != null && (
           <StatPill
-            label="Portfolio Value"
+            label="Cash and shares"
             value={`₹${(portfolioValue / 100000).toFixed(1)}L`}
           />
         )}
@@ -422,9 +423,9 @@ const Profile = () => {
         <div className="card">
           <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <BarChart2 size={15} />
-            Current Holdings
+            <span>Shares in the <Term id="portfolio">portfolio</Term></span>
             <span style={{ fontSize: '.72rem', color: 'var(--text3)', fontWeight: 400 }}>
-              ({publicHoldings.length} position{publicHoldings.length !== 1 ? 's' : ''})
+              ({publicHoldings.length} compan{publicHoldings.length !== 1 ? 'ies' : 'y'})
             </span>
           </div>
           <div className="profile-holdings-grid">
@@ -466,7 +467,7 @@ const Profile = () => {
       {publicHoldings.length === 0 && tradeCount === 0 && (
         <div className="card" style={{ textAlign: 'center', padding: '32px 24px', color: 'var(--text3)' }}>
           <TrendingUp size={32} style={{ margin: '0 auto 12px', opacity: .3 }} />
-          <div style={{ fontSize: '.9rem' }}>No trading activity yet</div>
+          <div style={{ fontSize: '.9rem' }}>No trades yet</div>
         </div>
       )}
     </div>

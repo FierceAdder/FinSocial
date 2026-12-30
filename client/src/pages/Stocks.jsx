@@ -20,6 +20,7 @@ import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
 import SignalSummary from '../components/SignalSummary';
 import CallConsensus from '../components/CallConsensus';
+import Term from '../components/Term';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
@@ -257,11 +258,15 @@ const Stocks = () => {
           </div>
 
           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '12px', fontSize: '.82rem', color: 'var(--text2)' }}>
-            {s.pe && <span>P/E: <strong>{s.pe.toFixed(1)}</strong></span>}
-            {s.high52 && <span>52W H: <strong className="mono">₹{s.high52.toFixed(0)}</strong></span>}
-            {s.low52 && <span>52W L: <strong className="mono">₹{s.low52.toFixed(0)}</strong></span>}
-            {s.volume && <span>Vol: <strong>{(s.volume / 1000000).toFixed(1)}M</strong></span>}
+            {s.pe && <span><Term id="pe">P/E</Term>: <strong>{s.pe.toFixed(1)}</strong></span>}
+            {s.high52 && <span><Term id="52-week">52-week</Term> high: <strong className="mono">₹{s.high52.toFixed(0)}</strong></span>}
+            {s.low52 && <span>52-week low: <strong className="mono">₹{s.low52.toFixed(0)}</strong></span>}
+            {s.volume && <span><Term id="volume">Volume</Term>: <strong>{(s.volume / 1000000).toFixed(1)} million</strong></span>}
           </div>
+
+          <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+            <Term id="candlestick">Candles</Term> show how prices moved. Prices are from the <Term id="market-date">market date</Term>, not today.
+          </p>
 
           <ChartRangeSelector value={chartRange} onChange={setChartRange} className="chart-range-bar" />
           <ChartTypeSelector
@@ -295,10 +300,15 @@ const Stocks = () => {
         <div className="card" style={{ marginTop: '16px' }}>
           <h3 className="card-title">Signal</h3>
           <SignalSummary signal={s.latestSignal} />
+          {s.latestSignal?.source === 'model' && (
+            <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+              The model&apos;s <Term id="expected-swing">expected swing</Term> is the size of move above. The % after the direction guess is its <Term id="confidence">confidence</Term>.
+            </p>
+          )}
           {s.latestSignal?.source === 'model' && s.latestSignal.rsi != null && (
             <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '0.78rem', color: 'var(--text3)' }}>
-              <span>RSI: <strong>{s.latestSignal.rsi.toFixed(1)}</strong></span>
-              <span>MACD: <strong>{s.latestSignal.macd?.toFixed(3)}</strong></span>
+              <span><Term id="rsi">RSI</Term>: <strong>{s.latestSignal.rsi.toFixed(1)}</strong></span>
+              <span><Term id="macd">MACD</Term>: <strong>{s.latestSignal.macd?.toFixed(3)}</strong></span>
             </div>
           )}
         </div>
@@ -306,7 +316,7 @@ const Stocks = () => {
         <div style={{ marginTop: '16px' }}><CallConsensus key={s.id} stock={s} /></div>
 
         <div className="card" style={{ marginTop: '16px' }}>
-          <div className="card-title">Community votes</div>
+          <div className="card-title">Community votes (<Term id="sentiment">sentiment</Term>)</div>
           {!sentiment && (
             <PageState error={sentimentFailed && 'Community votes are not available right now.'} onRetry={retry}>
               Loading votes…
@@ -381,6 +391,9 @@ const Stocks = () => {
       </div>
 
       <div className="card">
+        <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+          These shares are listed on the <Term id="nse">NSE</Term>. <Term id="expected-swing">Signal</Term> shows how big a move to expect. Prices are from the <Term id="market-date">market date</Term>, not today.
+        </p>
         <div className="table-wrap">
           {filteredStocks.length === 0 ? (
             <PageState error={listFailed && !stocksData.length && 'We could not load stocks.'} onRetry={retry}>
@@ -393,7 +406,7 @@ const Stocks = () => {
             <table className="data-table stocks-table">
               <thead>
                 <tr>
-                  <th></th><th>Ticker</th><th>Company</th><th>Price</th><th>Change</th><th>Sector</th><th>Signal</th>
+                  <th></th><th>Share</th><th>Company</th><th>Price</th><th>Change</th><th>Sector</th><th>Signal</th>
                 </tr>
               </thead>
               <tbody>

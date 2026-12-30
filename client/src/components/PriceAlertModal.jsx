@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import apiClient from '../api/client';
 import Modal from './Modal';
+import Term from './Term';
 
 const PriceAlertModal = ({ stock, onClose, onCreated }) => {
   const [targetPrice, setTargetPrice] = useState(
@@ -39,8 +40,8 @@ const PriceAlertModal = ({ stock, onClose, onCreated }) => {
   return (
     <Modal title={`Price alert for ${stock.displayTicker}`} onClose={onClose} className="price-alert-modal">
       <p style={{ fontSize: '0.82rem', color: 'var(--text2)', marginBottom: '16px' }}>
-        Last close: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
-        Alerts are checked once for each new market day. You will get an in-app notification and email.
+        Last price, on the <Term id="market-date">market date</Term>: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
+        We check alerts once for each new day of prices. You will get a message in the app and by email.
       </p>
 
       {error && (
@@ -63,7 +64,7 @@ const PriceAlertModal = ({ stock, onClose, onCreated }) => {
         </div>
 
         <div className="form-group">
-          <label className="form-label">Condition</label>
+          <label className="form-label">Tell me when the price is</label>
           <div className="trade-tabs">
             <button
               type="button"
@@ -84,7 +85,7 @@ const PriceAlertModal = ({ stock, onClose, onCreated }) => {
         </div>
 
         <div className="form-group">
-          <label className="form-label">Frequency</label>
+          <label className="form-label">How often</label>
           <div className="trade-tabs">
             <button
               type="button"

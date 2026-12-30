@@ -10,6 +10,7 @@ import {
 } from '../utils/appCache';
 import HoldingTickerMenu from '../components/HoldingTickerMenu';
 import PageState from '../components/PageState';
+import Term from '../components/Term';
 import { APP_BASE } from '../constants/routes';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
@@ -141,23 +142,23 @@ const Portfolio = () => {
       <div className="port-summary">
         <div className="card port-stat">
           <div className="val mono">₹{(balance / 100000).toFixed(2)}L</div>
-          <div className="lbl">Virtual Balance</div>
+          <div className="lbl">Practice cash left (L = <Term id="lakh">lakh</Term>)</div>
         </div>
         <div className="card port-stat">
           <div className={`val mono ${totalPnl >= 0 ? 'positive' : 'negative'}`}>
             {totalPnl >= 0 ? '+' : ''}₹{totalPnl.toFixed(0)}
           </div>
-          <div className="lbl">Total P&L</div>
+          <div className="lbl">Total <Term id="pnl">P&L</Term> on your shares</div>
         </div>
         <div className="card port-stat">
           <div className={`val mono ${parseFloat(returnsPct) >= 0 ? 'positive' : 'negative'}`}>
             {parseFloat(returnsPct) >= 0 ? '+' : ''}{returnsPct}%
           </div>
-          <div className="lbl">Returns</div>
+          <div className="lbl">Gain or loss on what you paid</div>
         </div>
         <div className="card port-stat">
           <div className="val">{holdings.length}</div>
-          <div className="lbl">Holdings</div>
+          <div className="lbl">Companies you own</div>
         </div>
       </div>
 
@@ -165,7 +166,7 @@ const Portfolio = () => {
         {/* Holdings Table */}
         <div className="card" style={{ gridColumn: '1 / -1' }}>
           <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            Current Holdings
+            Shares you own
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-sm" onClick={handleTradeHistoryToggle}>
                 {showHistory ? 'Hide' : 'Show'} Trade History
@@ -184,13 +185,13 @@ const Portfolio = () => {
 
           {holdings.length === 0 ? (
             <p style={{ padding: '20px', color: 'var(--text2)' }}>
-              No holdings yet. Go to <Link to={`${APP_BASE}/stocks`}><strong>Stocks</strong></Link> and make your first trade!
+              You own no shares yet. Go to <Link to={`${APP_BASE}/stocks`}><strong>Stocks</strong></Link> and make your first trade!
             </p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Ticker</th><th>Sector</th><th>Qty</th><th>Avg Cost</th><th>Last Close</th><th>Current Val</th><th>P&L</th><th>P&L %</th></tr>
+                  <tr><th>Share</th><th>Business type</th><th>How many</th><th><Term id="average-cost">Avg cost</Term></th><th>Last price</th><th>Worth now</th><th>P&L</th><th>P&L %</th></tr>
                 </thead>
                 <tbody>
                   {holdings.map((h) => (
@@ -230,6 +231,11 @@ const Portfolio = () => {
               </table>
             </div>
           )}
+          {holdings.length > 0 && (
+            <p style={{ padding: '12px 0 0', fontSize: '0.82rem', color: 'var(--text2)' }}>
+              Prices are from the <Term id="market-date">market date</Term>, not today.
+            </p>
+          )}
           {holdings.some((h) => h.ltp == null) && (
             <p style={{ padding: '12px 0 0', fontSize: '0.82rem', color: 'var(--text2)' }}>
               No price yet: we have no closing price for this stock, so it cannot be sold until one arrives.
@@ -244,7 +250,10 @@ const Portfolio = () => {
         <div className="portfolio-insights-grid">
           {sectorData.length > 0 && (
             <div className="card portfolio-sector-card">
-              <div className="card-title">Sector Allocation</div>
+              <div className="card-title">Your money by type of business</div>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text2)' }}>
+                Spreading it across several is called <Term id="diversification">diversification</Term>.
+              </p>
               <div className="portfolio-sector-chart">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -268,10 +277,14 @@ const Portfolio = () => {
               </div>
               {optimizeMeta?.optimization && (
                 <p className="portfolio-optimize-meta">
-                  Uses {optimizeMeta.optimization.historyDays} trading days of price history. On those days this mix
-                  returned {(optimizeMeta.optimization.portfolioExpectedReturn * 100).toFixed(1)}% a year, swung{' '}
-                  {(optimizeMeta.optimization.portfolioVolatility * 100).toFixed(1)}% and had a Sharpe ratio of{' '}
-                  {optimizeMeta.optimization.sharpeRatio}. The past does not tell you what comes next, and this is not advice.
+                  Worked out from prices on {optimizeMeta.optimization.historyDays} days when the market was open.
+                  Over that time, the shares in this mix changed in price by about{' '}
+                  {(optimizeMeta.optimization.portfolioExpectedReturn * 100).toFixed(1)}% a year, counting bigger
+                  holdings more. The value of the mix jumped around by about{' '}
+                  {(optimizeMeta.optimization.portfolioVolatility * 100).toFixed(1)}% in a year. Its{' '}
+                  <Term id="sharpe">Sharpe ratio</Term> is {optimizeMeta.optimization.sharpeRatio}, counting a safe
+                  deposit as {Math.round(optimizeMeta.optimization.riskFreeRate * 100)}% a year. The past does not tell
+                  you what comes next, and this is not advice.
                 </p>
               )}
               <div className="portfolio-optimize-scroll">
@@ -284,7 +297,7 @@ const Portfolio = () => {
                       </span>
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text3)', margin: '4px 0' }}>
-                      Now {item.currentAlloc}%, in this mix {item.targetAlloc}%
+                      Now {item.currentAlloc}% of your money, in this mix {item.targetAlloc}%
                     </div>
                   </div>
                 ))}
@@ -308,7 +321,7 @@ const Portfolio = () => {
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Date</th><th>Stock</th><th>Side</th><th>Qty</th><th>Price</th><th>Total</th><th>Reason</th></tr>
+                  <tr><th>Date</th><th>Share</th><th>Buy or sell</th><th>How many</th><th>Price each</th><th>Total</th><th>Your reason</th></tr>
                 </thead>
                 <tbody>
                   {tradeHistory.map((t) => (
@@ -319,7 +332,7 @@ const Portfolio = () => {
                       <td>{t.quantity}</td>
                       <td className="mono">₹{t.executionPrice?.toFixed(2)}</td>
                       <td className="mono">₹{t.totalValue?.toFixed(2)}</td>
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text3)' }}>{t.reason || '—'}</td>
+                      <td style={{ fontSize: '0.78rem', color: 'var(--text3)' }}>{t.reason || 'None'}</td>
                     </tr>
                   ))}
                 </tbody>

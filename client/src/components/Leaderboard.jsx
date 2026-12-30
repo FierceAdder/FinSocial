@@ -5,6 +5,7 @@ import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 import MentorBadge from './MentorBadge';
 import PageState from './PageState';
+import Term from './Term';
 
 const PERIODS = [
   { id: 'weekly', tab: '7 days', span: 'in the last 7 days', caption: 'Blind Replay calls made in the last 7 days.' },
@@ -61,7 +62,7 @@ export default function Leaderboard() {
 
   return (
     <div className="card leaderboard-card">
-      <div className="card-title">Blind Replay leaderboard</div>
+      <div className="card-title"><Term id="blind-replay">Blind Replay</Term> leaderboard</div>
       <div className="leaderboard-tabs" role="group" aria-label="Period">
         {PERIODS.map((p) => (
           <button
@@ -91,8 +92,8 @@ export default function Leaderboard() {
             {rows.map((row) => <Row key={row.userId} row={row} isYou={row.userId === userId} />)}
           </ol>
           <p className="lb-note">
-            Right: share of calls that were right. Baseline: the score from always giving the most common answer
-            on the same charts. Order allows for luck, so a long record can beat a higher short one.
+            Right: share of calls that were right. <Term id="baseline">Baseline</Term>: the score from always giving the most
+            common answer on the same charts. Order allows for luck, so a long record can beat a higher short one.
             {rows.some((r) => r.user?.isVerified) && ' Mentor: beat the baseline by more than chance would usually explain, over 100 or more calls of all time.'}
           </p>
         </>

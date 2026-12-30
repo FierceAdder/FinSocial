@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import apiClient from '../api/client';
 import Modal from './Modal';
 import PageState from './PageState';
+import Term from './Term';
 import { formatMarketDate } from '../hooks/useMarketDate';
 import { invalidatePortfolioCache } from '../utils/appCache';
 import { setDashboardCache } from '../utils/dashboardCache';
@@ -122,11 +123,14 @@ export default function TradeModal({ stock, initialSide = 'BUY', initialQuantity
               </button>
             ))}
           </div>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+            This is <Term id="paper-trading">practice trading</Term>. No real money is used.
+          </p>
           <dl className="trade-facts">
             <div><dt>Cash</dt><dd className="mono">{rupees(account.cash)}</dd></div>
             <div><dt>You own</dt><dd className="mono">{shares(account.owned)}</dd></div>
             <div>
-              <dt>Price on {formatMarketDate(stock.lastUpdated)}</dt>
+              <dt><Term id="market-date">Price on {formatMarketDate(stock.lastUpdated)}</Term></dt>
               <dd className="mono">{rupees(stock.price)}</dd>
             </div>
           </dl>

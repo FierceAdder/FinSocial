@@ -17,6 +17,7 @@ import RoundCard from '../components/RoundCard';
 import { displayName } from '../utils/displayName';
 import MentorBadge from '../components/MentorBadge';
 import Modal from '../components/Modal';
+import Term from '../components/Term';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -44,6 +45,11 @@ function parsePollCommand(body) {
   if (parts.length >= 2) return { question: parts[0], options: parts.slice(1) };
   return null;
 }
+
+/** A room description with IPO and SIP explained where they are written. */
+const withTerms = (text) => text.split(/\b(IPOs?|SIPs?)\b/).map((part, i) => (
+  i % 2 ? <Term key={i} id={part.slice(0, 3).toLowerCase()}>{part}</Term> : part
+));
 
 const Tribe = () => {
   const user = useStore((s) => s.user);
@@ -389,7 +395,7 @@ const Tribe = () => {
 
   return (
     <div id="tribePage" className="page tribe-page fade-in">
-      <h1 className="page-title">Tribe Rooms</h1>
+      <h1 className="page-title"><Term id="tribe">Tribe</Term> Rooms</h1>
       <div className="tribe-layout">
         <aside className="tribe-channels">
           <div className="tribe-channels-header">Channels</div>
@@ -452,7 +458,7 @@ const Tribe = () => {
               #{currentChannel?.name || (channelsLoading ? 'Loading…' : channelsError ? 'Unavailable' : 'Select a channel')}
             </span>
             <span className="tribe-chat-desc">
-              {currentChannel?.description || (channelsError ? channelsError : 'Select a channel from the list')}
+              {currentChannel?.description ? withTerms(currentChannel.description) : channelsError || 'Select a channel from the list'}
             </span>
             <div className="tribe-online-badge">
               <span className="online-dot" style={live ? undefined : { background: 'var(--text3)' }} />
@@ -460,7 +466,7 @@ const Tribe = () => {
             </div>
             {currentChannel && (
               <button type="button" className="btn btn-sm" onClick={() => { setPollError(''); showPollForm(true); }} style={{ marginLeft: 'auto' }}>
-                📊 Create Poll
+                Create Poll
               </button>
             )}
             {currentChannel && (
@@ -473,7 +479,7 @@ const Tribe = () => {
           <div className="tribe-messages">
             {messages.length === 0 ? (
               <div className="tribe-empty">
-                No messages yet. Be the first to start a conversation! 👋
+                No messages yet. Say hello to start the chat.
               </div>
             ) : (
               messages.map((msg, idx) => {
