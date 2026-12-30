@@ -131,17 +131,22 @@ model Signal {
   id             String   @id @default(uuid())
   stockId        String
   stock          Stock    @relation(fields: [stockId], references: [id])
-  verdict        String   // BUY | SELL | HOLD
-  confidence     Int      // 0-100 composite (70% ML + 30% community)
+  verdict        String   // the model's direction call: UP | FLAT | DOWN (NONE when source is no_signal)
+  confidence     Int      // the model's probability for that call, 0-100. Votes never change it.
   reasoning      String
   rsi            Float?
   macd           Float?
-  buyProb        Float?   // 3-class model: P(BUY)
-  holdProb       Float?   // 3-class model: P(HOLD)
-  sellProb       Float?   // 3-class model: P(SELL)
-  communityScore Int?     // 0-100: (bullish_votes / total_votes) × 100
+  buyProb        Float?   // direction model: P(up)
+  holdProb       Float?   // direction model: P(flat)
+  sellProb       Float?   // direction model: P(down)
+  expectedSwing  Float?   // percent, over 5 trading days
+  usualSwing     Float?   // percent, the same measure over this stock's past
+  swingLevel     String?  // calm | usual | wild
+  asOf           DateTime? // date of the last price used
+  modelVersion   String?
+  communityScore Int?     // 0-100 share of bullish votes, null without votes. Shown on its own.
   sentimentTotal Int?     // raw vote count for transparency
-  source         String   @default("ml") // ml | community
+  source         String   @default("ml") // model | no_signal; any other value is an old row and is not shown
   createdAt      DateTime @default(now())
 
   @@index([stockId, createdAt])

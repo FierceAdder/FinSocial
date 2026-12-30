@@ -10,6 +10,7 @@ exports.getAllStocks = async (req, res) => {
       take: 50,
       include: {
         signals: {
+          where: { source: { in: ['model', 'no_signal'] } }, // older rows were never the model's
           orderBy: { createdAt: 'desc' },
           take: 1,
         }
@@ -39,7 +40,7 @@ exports.getStock = async (req, res) => {
     const { history, range } = await fetchHistoryForRange(stock.id, req.query.range);
 
     const latestSignal = await prisma.signal.findFirst({
-      where: { stockId: stock.id },
+      where: { stockId: stock.id, source: { in: ['model', 'no_signal'] } },
       orderBy: { createdAt: 'desc' },
     });
 

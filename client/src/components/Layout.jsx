@@ -23,13 +23,20 @@ const Layout = () => {
     setIsNotifOpen(false);
   }
 
+  // Opening the menu moves focus into it; however it closes, focus goes back to its button.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const button = menuButtonRef.current;
+    document.querySelector('#sidebar .nav-item')?.focus();
+    return () => button?.focus();
+  }, [isMobileMenuOpen]);
+
   useEffect(() => {
     // With the panel open above the menu, Escape belongs to the panel.
     if (!isMobileMenuOpen || isNotifOpen) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       setIsMobileMenuOpen(false);
-      menuButtonRef.current?.focus();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

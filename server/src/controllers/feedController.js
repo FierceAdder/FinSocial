@@ -8,27 +8,16 @@ const SIGNAL_STOCK_INCLUDE = {
 };
 
 const CANNED_SUMMARY = 'Market participants are monitoring this development';
-const DASHBOARD_EXCLUDED_TICKERS = new Set(['SUNPHARMA.NS']);
-
-function shuffleInPlace(arr) {
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 
 function summarizeSignalPool(pool) {
-  const buy = pool.filter((s) => s.verdict === 'BUY').length;
-  const sell = pool.filter((s) => s.verdict === 'SELL').length;
-  const hold = pool.filter((s) => s.verdict === 'HOLD').length;
-  return { total: pool.length, buy, sell, hold };
+  const count = (level) => pool.filter((s) => s.swingLevel === level).length;
+  return { total: pool.length, wild: count('wild'), usual: count('usual'), calm: count('calm') };
 }
 
-/** Latest signal per stock (full universe for stats / board sampling). */
+/** Latest model signal per stock (full universe for the stats and the board). */
 async function buildLatestSignalPool() {
   const recent = await prisma.signal.findMany({
-    where: { stock: { price: { gt: 0 } } },
+    where: { source: 'model', stock: { price: { gt: 0 } } },
     include: SIGNAL_STOCK_INCLUDE,
     orderBy: { createdAt: 'desc' },
     take: 500,
@@ -42,15 +31,6 @@ async function buildLatestSignalPool() {
   }
 
   return [...latestByStock.values()];
-}
-
-/** Random dashboard board sample (excludes tickers like SUNPHARMA from the strip). */
-async function fetchSignalBoardSample(limit = 5) {
-  const pool = (await buildLatestSignalPool()).filter(
-    (s) => !DASHBOARD_EXCLUDED_TICKERS.has(s.stock?.ticker)
-  );
-  shuffleInPlace(pool);
-  return pool.slice(0, limit);
 }
 
 exports.getFeed = async (req, res) => {
@@ -108,7 +88,8 @@ exports.getSignalsTop = async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 5, 1), 20);
     const pool = await buildLatestSignalPool();
-    const signals = await fetchSignalBoardSample(limit);
+    // The board is the largest expected moves, so what it shows can be said in one line.
+    const signals = [...pool].sort((a, b) => b.expectedSwing - a.expectedSwing).slice(0, limit);
     res.set('Cache-Control', 'no-store');
     res.json({ signals, stats: summarizeSignalPool(pool) });
   } catch (error) {

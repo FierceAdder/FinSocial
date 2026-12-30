@@ -1,6 +1,6 @@
 # FinSocial — Community-Driven Virtual Brokerage
 
-FinSocial is a demo-ready social paper-trading platform for the Indian market (NSE/BSE). Users trade with virtual money, follow ML signals, chat in Tribe rooms, ask questions on the forum, and get help from FinBot — with real-time updates over WebSockets.
+FinSocial is a demo-ready social paper-trading platform for the Indian market (NSE/BSE). Users trade with virtual money, read model signals about the size of likely price moves, chat in Tribe rooms, ask questions on the forum, and get help from FinBot — with real-time updates over WebSockets.
 
 The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools → Voices → FAQ → Start), a 3D candlestick hero scene, and a glass presentation deck with a curved timeline progress rail.
 
@@ -16,7 +16,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 |-------|------------|
 | **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, React Three Fiber, Socket.IO client, Zustand |
 | **Core API** | Node.js **22+**, Express 5, Prisma 5, PostgreSQL + pgvector, Bull/Redis, Socket.IO |
-| **ML service** | Flask, XGBoost **v5** (3-class, 19 features, ±1.5% labels), ADX + Stochastic + ATR feature set |
+| **ML service** | Flask, logistic regression (direction) and ridge regression (expected swing), scikit-learn for training |
 | **Gen-AI service** | FastAPI, Google Gemini |
 | **Local infra** | Docker Compose, Nginx reverse proxy |
 | **Production** | Vercel (SPA), Render (API + ML + Gen-AI), managed Postgres + Redis |
@@ -26,7 +26,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 ```
 ├── client/           React SPA (Vercel) — landing, dashboard, Tribe, forum, charts
 ├── server/           Core API, Prisma, Bull workers, Socket.IO
-├── ml-service/       XGBoost inference + training
+├── ml-service/       Model inference + training
 ├── gen-ai-service/   FinBot, news summaries
 ├── nginx/            Local gateway (:9999)
 ├── docs/             ER diagram & user flows
@@ -115,9 +115,9 @@ Takes a few minutes for all tickers.
 
 - **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; daily bars up to the market date.
 - **Configurable symbol** — Pick any listed stock; choice is saved per user in `localStorage` and survives reload.
-- **Signal board** — Random sample of 5 latest ML signals.
-- **Active signals stat** — Counts **all** stocks’ latest signals (BUY / SELL / HOLD), not only the 5 on the board.
-- **Signal refresh** — One latest `Signal` row per stock (`deleteMany` then `create`); Socket.IO emits a single debounced `signals:refreshed` event (not per-stock storms).
+- **Signal board** — The 5 shares with the largest expected move over the next 5 trading days.
+- **Signal stat** — How many shares are expected to move more than usual.
+- **Signal refresh** — One `Signal` row per stock, replaced in one transaction; Socket.IO emits a single `signals:refreshed` event.
 - **Trending strip** — Top movers; **market news**, updated by the scheduled job.
 - **Community feed & leaderboard** — Weekly / monthly / all-time; leaderboard rows link to user profiles (`userId`).
 
@@ -135,18 +135,14 @@ Takes a few minutes for all tickers.
 - **Logout** — Clears session and returns to `/`.
 - **Deep links** — `/app/stocks?ticker=RELIANCE.NS` opens stock detail; profile holdings use the full API ticker; leaderboard opens `/app/profile/:userId`.
 
-### ML signals
+### Signals
 
-- **XGBoost v5 — 3-class classifier (SELL / HOLD / BUY)** trained on 10 years of NSE OHLCV history across 25 tickers (`ml_features.py`, `train_model.py`).
-- **19 scale-free features:** 1d/5d/10d/20d returns, lagged returns, ROC-10, volume ratio, 5d volume surge, RSI, Stochastic %K, MACD line/signal/histogram slope, ADX (trend strength), distance from SMA-20/50, Bollinger %B, BB width ratio, ATR ratio.
-- **Label thresholds:** BUY = 5-day forward return > **+1.5%**, SELL < **−1.5%**, HOLD otherwise. Wider band produces purer labels vs the original ±1%.
-- **Class-balanced training** via inverse-frequency sample weights — prevents majority-class collapse.
-- **Inference:** `buy_prob`, `hold_prob`, `sell_prob` (softmax outputs) exposed in every `/predict` response and stored in the `Signal` table (`buyProb`, `holdProb`, `sellProb` columns).
-- **UX bias:** A small configurable `ML_BUY_BIAS` (default `0.04`) nudges borderline 3-class decisions toward BUY; a confidence floor rejects sub-random BUYs (buy_prob < 0.333).
-- **Legacy bundles:** If the loaded pickle is an older **binary** model (`num_class: 2`), inference uses BUY > 0.52 / SELL < 0.42 / else HOLD with verdict-specific confidence scaling.
-- **Probability tooltip:** Hover any Signal badge in the Stocks table to see a live BUY / HOLD / SELL probability bar breakdown.
-- **Auto-refresh:** Bull cron every **5 minutes** (requires Redis + running workers).
-- **Retrain:** Not automatic; run `train_model.py` after `import-history` and redeploy ml-service.
+- **Expected swing** — How much a share is likely to move over 5 trading days, up or down, against what is usual for it (`calm`, `usual` or `wild`). This is the part with real skill: R² about 0.22 in walk-forward tests.
+- **Direction guess** — Up, flat or down with a probability. It is barely better than guessing and is labelled that way. See `ml-service/models/metrics.json`.
+- **No signal** — A share whose stored history cannot support a prediction shows the reason instead. A failed refresh keeps the last signal with its date.
+- **Alerts** — Watchers are told when a share's expected swing changes to `wild`. Never about direction.
+- **Community votes** — Stored and shown next to the signal, never mixed into the model's numbers.
+- **Retrain:** Not automatic; see below.
 
 ### Social & AI
 
@@ -156,7 +152,7 @@ Takes a few minutes for all tickers.
 - **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
 - **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
 - **FinBot** — Gemini; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); says it is unavailable if all models fail.
-- **Sentiment** — Per-stock community votes; blended into stored signal confidence (70% ML / 30% community).
+- **Sentiment** — Per-stock community votes, shown on their own.
 - **Hindsight** — Replay a historical date and estimate P&amp;L.
 
 ### Background jobs (core-api)
@@ -166,7 +162,6 @@ Takes a few minutes for all tickers.
 | Leaderboard snapshot | Hourly |
 | News for the market date | Server start and 01:15 IST |
 | Daily price bars, then ML signal refresh | Server start and **01:00 IST** |
-| Daily AI stock pick | 9:00 AM IST |
 
 ---
 
@@ -223,9 +218,9 @@ Point `client/.env` `VITE_DEV_BACKEND` at `http://localhost:5000` or the Nginx U
 
 ---
 
-## Retrain XGBoost
+## Retrain the models
 
-Uses real `StockHistory` from Postgres. The committed `ml-service/models/xgboost_stock_model.pkl` is used on Render’s slim image (no train at build).
+Uses real `StockHistory` from Postgres. The committed `ml-service/models/model.json` is what the service loads; nothing trains at build time.
 
 ```bash
 cd server
@@ -233,12 +228,11 @@ npm run seed
 npm run import-history
 
 cd ../ml-service
+pip install -r requirements.txt
 DATABASE_URL="postgresql://..." python3 train_model.py
 ```
 
-Redeploy **ml-service**. Check `GET /health` → `model_version: 5`, `model_loaded: true`. Predictions return `model_used: true` and include `buy_prob`, `hold_prob`, `sell_prob`.
-
-> **Note:** After retraining, wait for the next 5-minute signal job to populate the new `buyProb`/`holdProb`/`sellProb` columns on the latest Signal rows before the UI will display probability tooltips.
+This rewrites `models/model.json` and `models/metrics.json`. Redeploy **ml-service** and check `GET /health` for `model_loaded: true` and the new `model_version`.
 
 ---
 
@@ -265,7 +259,7 @@ cd gen-ai-service && pytest -v
 
 ### Render — ml-service
 
-- Uses `requirements-render.txt` and prebuilt `xgboost_stock_model.pkl` for **512MB** instances.
+- Uses `requirements-render.txt` and the committed `models/model.json` for **512MB** instances.
 - Set `DISABLE_FINBERT=1` (default in slim Dockerfile). Use `INSTALL_NLP=true` only on larger instances or local Compose.
 - Env: `DATABASE_URL`
 
@@ -328,9 +322,6 @@ cd gen-ai-service && pytest -v
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `DATABASE_URL` | Yes | For DB-backed feature engineering and training |
-| `ML_BUY_BIAS` | No | Nudge bias added to `buy_prob` before argmax (default `0.04`). Increase to show more BUY signals; decrease for stricter calls. |
-| `ML_LABEL_THRESHOLD` | No | Forward-return threshold for BUY label (default `0.015` = 1.5%). |
-| `ML_LABEL_SELL_THRESHOLD` | No | Forward-return threshold for SELL label (default `-0.015`). |
 | `DISABLE_FINBERT` | No | Set `1` on 512MB Render instances. |
 | `INTERNAL_SERVICE_KEY` | Recommended | Same value as on core-api. |
 
@@ -355,8 +346,6 @@ See each service’s `.env.example` for the full list.
 | Signals never update | Redis + core-api workers running; `ML_SERVICE_URL` reachable. |
 | Socket.IO fails on Vercel | Set `VITE_BACKEND_URL` to Render API; do not rely on `/socket.io` rewrite. |
 | Charts flat / Hindsight empty | Run `npm run import-history`. |
-| ML always heuristic | Retrain model; confirm the ML service `/health` shows `model_version: 5, model_loaded: true`. |
-| Probability tooltip missing | Wait for the 5-minute signal job — old Signal rows predate `buyProb`/`holdProb`/`sellProb` columns. |
 | Leaderboard click does nothing | Hard refresh once (stale dashboard cache); ensure API returns `userId` on each row; client links use `userId` or `user.id`. |
 | Profile holding opens stock list only | Restart core-api after profile API change; holdings need `stock.ticker` (fallback: `displayTicker.NS`). |
 | Wrong password sends you to landing | Deploy latest client (`skipAuthRedirect` on `/auth/login` and `/auth/register`). |

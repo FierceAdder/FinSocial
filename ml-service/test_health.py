@@ -71,16 +71,12 @@ def test_predict_returns_the_contract(client, monkeypatch):
     direction = data["direction"]
     best = max(("up", "flat", "down"), key=direction.get)
     assert direction["call"] == best.upper()
-    assert data["verdict"] == {"UP": "BUY", "FLAT": "HOLD", "DOWN": "SELL"}[direction["call"]]
     assert abs(direction["up"] + direction["flat"] + direction["down"] - 1) < 0.001
-    assert (data["buy_prob"], data["hold_prob"], data["sell_prob"]) == (
-        direction["up"], direction["flat"], direction["down"])
     assert data["swing"]["expected_pct"] > 0 and data["swing"]["usual_pct"] > 0
     assert data["swing"]["level"] in ("calm", "usual", "wild")
     assert data["model_version"] == service.model["model_version"]
-    assert data["model_used"] is True
-    assert data["confidence"] == round(100 * max(direction["up"], direction["flat"], direction["down"]))
     assert {"rsi", "macd"} <= data["technicals"].keys() and data["reasoning"]
+    assert not {"verdict", "confidence", "buy_prob", "hold_prob", "sell_prob", "model_used"} & data.keys()
 
 
 @pytest.mark.parametrize("days,status", [(59, 422), (60, 200)])
@@ -153,7 +149,30 @@ def _optimize(client, monkeypatch, prices):
 
 
 def _prices():
-    return make_synthetic_data(days=300, tickers=3).pivot(index="date", columns="ticker", values="close")
+    bars = make_synthetic_data(days=300, tickers=3)
+    bars["date"] += pd.Timestamp(market_date()) - bars["date"].max()
+    return bars.pivot(index="date", columns="ticker", values="close")
+
+
+def test_optimize_refuses_a_holding_whose_prices_stopped(client, monkeypatch):
+    prices = _prices()
+    stopped = prices.index <= prices.index.max() - pd.Timedelta(days=service.MAX_STALE_DAYS + 1)
+    prices.loc[~stopped, "SYNTH2.NS"] = np.nan
+    status, data = _optimize(client, monkeypatch, prices)
+    assert status == 422 and data["error"].startswith("Prices for SYNTH2.NS stop on "), data
+
+
+def test_optimize_merges_a_repeated_holding(client, monkeypatch):
+    pytest.importorskip("pypfopt")
+    monkeypatch.setattr(service, "db_engine", object())
+    prices = _prices()
+    monkeypatch.setattr(service, "load_close_panel", lambda tickers, lookback_days=730: prices[tickers])
+    holdings = [{"ticker": t, "currentAlloc": 25} for t in [*prices.columns, "SYNTH0.NS"]]
+    response = client.post("/optimize", json={"holdings": holdings})
+    assert response.status_code == 200, response.get_json()
+    rows = response.get_json()["optimizedPortfolio"]
+    assert [(r["ticker"], r["currentAlloc"]) for r in rows] == [
+        ("SYNTH0.NS", 50), ("SYNTH1.NS", 25), ("SYNTH2.NS", 25)]
 
 
 def test_optimize_uses_no_model(client, monkeypatch):
@@ -183,15 +202,15 @@ def test_optimize_uses_only_shared_days(client, monkeypatch, missing, used):
     status, data = _optimize(client, monkeypatch, prices)
     assert status == 200, data
     assert data["optimization"]["historyDays"] == used
-    assert f"from {used} DB days" in data["optimizedPortfolio"][0]["reason"]
+    assert f"from {used} trading days" in data["optimizedPortfolio"][0]["reason"]
 
 
 def test_optimize_refuses_too_little_overlap(client, monkeypatch):
     prices = _prices()
     prices.iloc[:150, 0] = np.nan
-    prices.iloc[120:, 1] = np.nan
+    prices.iloc[120:-10, 1] = np.nan
     status, data = _optimize(client, monkeypatch, prices)
-    assert status == 422 and "share only 0 days" in data["error"]
+    assert status == 422 and "share only 10 days" in data["error"]
 
 
 @pytest.mark.filterwarnings("ignore:The default date adapter:DeprecationWarning")  # sqlite only

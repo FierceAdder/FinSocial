@@ -32,6 +32,7 @@ const Portfolio = () => {
   const [optimizeResult, setOptimizeResult] = useState(null);
   const [optimizeMeta, setOptimizeMeta] = useState(null);
   const [optimizing, setOptimizing] = useState(false);
+  const [optimizeError, setOptimizeError] = useState('');
   const [tradeHistory, setTradeHistory] = useState(
     isTradeHistoryFresh(user?.id) ? portCache.tradeHistory : null,
   );
@@ -87,19 +88,19 @@ const Portfolio = () => {
 
   const handleOptimize = async () => {
     setOptimizing(true);
+    setOptimizeError('');
     setOptimizeMeta(null);
     setOptimizeResult(null);
     try {
       const r = await apiClient.post('/portfolio/optimize');
       if (r.data.error) {
-        alert(r.data.error);
+        setOptimizeError(r.data.error);
         return;
       }
-      setOptimizeMeta({ mode: r.data.mode, optimization: r.data.optimization });
+      setOptimizeMeta({ optimization: r.data.optimization });
       setOptimizeResult(r.data.optimizedPortfolio || []);
     } catch (err) {
-      const msg = err.response?.data?.error || 'Optimization service unavailable';
-      alert(msg);
+      setOptimizeError(err.response?.data?.error || 'We could not work out a mix right now.');
     } finally {
       setOptimizing(false);
     }
@@ -169,10 +170,16 @@ const Portfolio = () => {
                 {showHistory ? 'Hide' : 'Show'} Trade History
               </button>
               <button className="btn btn-primary btn-sm" onClick={handleOptimize} disabled={optimizing || holdings.length === 0}>
-                {optimizing ? 'Optimizing...' : '⚡ Optimize Portfolio'}
+                {optimizing ? 'Working it out...' : 'Compare a different mix'}
               </button>
             </div>
           </div>
+
+          {optimizeError && (
+            <p role="alert" style={{ color: 'var(--red)', fontSize: '0.85rem', marginBottom: '8px' }}>
+              {optimizeError.replace(/\.(NS|BO)\b/g, '')}
+            </p>
+          )}
 
           {holdings.length === 0 ? (
             <p style={{ padding: '20px', color: 'var(--text2)' }}>
@@ -239,19 +246,14 @@ const Portfolio = () => {
           {optimizeResult && (
             <div className="card portfolio-optimize-card">
               <div className="card-title portfolio-optimize-title">
-                AI portfolio optimization
-                {optimizeMeta?.mode === 'ml_max_sharpe' && (
-                  <span className="badge badge-green" title="ML-informed weights toward maximum Sharpe, using roughly two years of daily prices">
-                    ML · max Sharpe
-                  </span>
-                )}
+                A mix worked out from past prices
               </div>
               {optimizeMeta?.optimization && (
                 <p className="portfolio-optimize-meta">
-                  Portfolio Sharpe {optimizeMeta.optimization.sharpeRatio} · expected return{' '}
-                  {(optimizeMeta.optimization.portfolioExpectedReturn * 100).toFixed(1)}% · vol{' '}
-                  {(optimizeMeta.optimization.portfolioVolatility * 100).toFixed(1)}% ·{' '}
-                  {optimizeMeta.optimization.historyDays} trading days of history
+                  Uses {optimizeMeta.optimization.historyDays} trading days of price history. On those days this mix
+                  returned {(optimizeMeta.optimization.portfolioExpectedReturn * 100).toFixed(1)}% a year, swung{' '}
+                  {(optimizeMeta.optimization.portfolioVolatility * 100).toFixed(1)}% and had a Sharpe ratio of{' '}
+                  {optimizeMeta.optimization.sharpeRatio}. The past does not tell you what comes next, and this is not advice.
                 </p>
               )}
               <div className="portfolio-optimize-scroll">
@@ -259,14 +261,13 @@ const Portfolio = () => {
                   <div key={item.ticker} className="opt-item">
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span className="ticker mono">{item.ticker?.replace('.NS', '')}</span>
-                      <span className={`action ${item.action === 'BUY' ? 'positive' : item.action === 'SELL' ? 'negative' : ''}`} style={{ fontWeight: 700, fontSize: '0.82rem' }}>
-                        {item.action}
+                      <span className="action">
+                        {{ BUY: 'Bigger share', SELL: 'Smaller share', HOLD: 'About the same' }[item.action]}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text3)', margin: '4px 0' }}>
-                      Current: {item.currentAlloc}% → Target: {item.targetAlloc}%
+                      Now {item.currentAlloc}%, in this mix {item.targetAlloc}%
                     </div>
-                    <div className="reason">{item.reason}</div>
                   </div>
                 ))}
               </div>

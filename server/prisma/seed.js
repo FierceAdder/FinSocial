@@ -196,7 +196,7 @@ async function main() {
     {
       userId: priya.id,
       title: 'How to interpret the RSI indicator?',
-      body: 'The Signal Board shows RSI values. What does RSI above 70 or below 30 mean in practice?',
+      body: 'The stock pages show RSI values. What does RSI above 70 or below 30 mean in practice?',
       tags: ['Technical Analysis', 'RSI', 'Intermediate'],
     },
   ];
@@ -218,7 +218,7 @@ async function main() {
     {
       questionId: createdQuestions[0].id,
       userId: ananya.id,
-      body: 'Great question! Also look at patterns: a "Doji" (tiny body) means indecision. A "Hammer" (long lower wick, small body at top) at support is bullish. The FinSocial Signal Board uses these patterns alongside RSI and MACD to generate signals. Check the Stocks page for live examples!',
+      body: 'Great question! Also look at patterns: a "Doji" (tiny body) means indecision. A "Hammer" (long lower wick, small body at top) at support is bullish. Look at the charts on the Stocks page for examples.',
       isAccepted: false,
     },
     {
@@ -267,8 +267,8 @@ async function main() {
       { userId: userMap['kiran@demo.com'].id, content: 'Reminder: apply via ASBA only. Never pay premium for IPO allotments — that\'s illegal.' },
     ],
     'platform-help': [
-      { userId: vikram.id, content: 'Quick tip: Use the Signal Board on the Stocks page to see ML-powered BUY/SELL signals with confidence levels!' },
-      { userId: ananya.id, content: 'For portfolio optimization, click "Optimize" in your Portfolio page to get AI-powered rebalancing suggestions.' },
+      { userId: vikram.id, content: 'Quick tip: Each signal on the Stocks page says how much a share is likely to move. Its up or down guess is barely better than chance.' },
+      { userId: ananya.id, content: 'For portfolio optimization, click "Compare a different mix" on your Portfolio page. It works from past prices only.' },
     ],
     'mutual-funds': [
       { userId: ananya.id, content: 'Index funds vs active funds: For most investors, index funds win due to lower expense ratios. A 0.5% difference in expense ratio costs you lakhs over 20 years.' },
@@ -287,20 +287,6 @@ async function main() {
     }
   }
   console.log('✓ Tribe starter messages seeded');
-
-  // Seed initial signals
-  const signalSeeds = [
-    { stockId: reliance.id, verdict: 'BUY', confidence: 78, reasoning: 'RSI at 42 (neutral zone), MACD bullish crossover. 50-day MA above 200-day MA. Volume surge 18% above 20-day avg.', rsi: 42, macd: 12.4, source: 'ml' },
-    { stockId: tcs.id, verdict: 'HOLD', confidence: 61, reasoning: 'RSI at 58, approaching overbought. MACD positive but flattening. Await Q3 guidance confirmation.', rsi: 58, macd: 8.2, source: 'ml' },
-    { stockId: hdfcbank.id, verdict: 'BUY', confidence: 82, reasoning: 'Strong breakout above 1650 resistance. RSI 55, healthy. Volume 24% above average. Banking sector tailwinds.', rsi: 55, macd: 18.6, source: 'ml' },
-    { stockId: infy.id, verdict: 'BUY', confidence: 71, reasoning: 'RSI 48, room to run. Positive earnings surprise expected. IT sector recovery thesis intact.', rsi: 48, macd: 6.8, source: 'ml' },
-    { stockId: bajfinance.id, verdict: 'SELL', confidence: 65, reasoning: 'RSI 72, overbought territory. MACD showing bearish divergence. Consider booking profits.', rsi: 72, macd: -4.2, source: 'ml' },
-  ];
-
-  for (const s of signalSeeds) {
-    await prisma.signal.create({ data: s });
-  }
-  console.log('✓ Initial signals seeded');
 
   // Leaderboard snapshots
   const lbData = [
