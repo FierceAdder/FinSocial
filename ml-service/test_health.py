@@ -5,9 +5,12 @@ Run: pytest test_health.py -v
 /predict reads stored history only; here the loader is replaced by synthetic bars.
 """
 import os
+from datetime import timedelta
 
+import numpy as np
 import pandas as pd
 import pytest
+from sqlalchemy import create_engine, text
 
 # Prevent actual model loading in tests
 os.environ.setdefault("DATABASE_URL", "")
@@ -139,17 +142,72 @@ def test_predict_refuses_a_price_that_does_not_move(client, monkeypatch):
     _refused(client, monkeypatch, bars, "barely moved")
 
 
-def test_optimize_uses_no_model(client, monkeypatch):
+def _optimize(client, monkeypatch, prices):
     pytest.importorskip("pypfopt")  # not in requirements-ci.txt
-    prices = make_synthetic_data(days=300).pivot(index="date", columns="ticker", values="close")
     monkeypatch.setattr(service, "db_engine", object())
     monkeypatch.setattr(service, "model", None)
     monkeypatch.setattr(service, "load_close_panel", lambda tickers, lookback_days=730: prices)
-    holdings = [{"ticker": t, "currentAlloc": 50} for t in ("SYNTH0.NS", "SYNTH1.NS")]
-    data = client.post("/optimize", json={"holdings": holdings}).get_json()
+    holdings = [{"ticker": t, "currentAlloc": 33} for t in prices.columns]
+    response = client.post("/optimize", json={"holdings": holdings})
+    return response.status_code, response.get_json()
+
+
+def _prices():
+    return make_synthetic_data(days=300, tickers=3).pivot(index="date", columns="ticker", values="close")
+
+
+def test_optimize_uses_no_model(client, monkeypatch):
+    status, data = _optimize(client, monkeypatch, _prices())
+    assert status == 200
     assert data["mode"] == "max_sharpe" and "modelLoaded" not in data
     assert set(data["optimizedPortfolio"][0]) == {"ticker", "action", "currentAlloc", "targetAlloc", "reason"}
     assert data["optimization"]["historyDays"] == 300
+
+
+def test_optimize_refuses_a_short_holding(client, monkeypatch):
+    prices = _prices()
+    prices.iloc[:-5, 2] = np.nan
+    status, data = _optimize(client, monkeypatch, prices)
+    assert status == 422 and data["optimizedPortfolio"] == []
+    assert data["error"] == "Not enough price history for SYNTH2.NS: 5 days, need 60"
+
+
+@pytest.mark.parametrize("missing,used", [
+    (slice(0, 200), 100),  # listed later: only the shared period
+    (slice(150, 151), 300),  # a one-day gap is filled
+    (slice(150, 160), 295),  # only MAX_FILL_DAYS of a longer gap are
+])
+def test_optimize_uses_only_shared_days(client, monkeypatch, missing, used):
+    prices = _prices()
+    prices.iloc[missing, 2] = np.nan
+    status, data = _optimize(client, monkeypatch, prices)
+    assert status == 200, data
+    assert data["optimization"]["historyDays"] == used
+    assert f"from {used} DB days" in data["optimizedPortfolio"][0]["reason"]
+
+
+def test_optimize_refuses_too_little_overlap(client, monkeypatch):
+    prices = _prices()
+    prices.iloc[:150, 0] = np.nan
+    prices.iloc[120:, 1] = np.nan
+    status, data = _optimize(client, monkeypatch, prices)
+    assert status == 422 and "share only 0 days" in data["error"]
+
+
+@pytest.mark.filterwarnings("ignore:The default date adapter:DeprecationWarning")  # sqlite only
+def test_close_panel_has_one_row_per_day_and_keeps_gaps(monkeypatch):
+    engine = create_engine("sqlite://")
+    day = market_date() - timedelta(days=3)
+    with engine.begin() as conn:
+        conn.execute(text('CREATE TABLE "Stock" (id TEXT, ticker TEXT)'))
+        conn.execute(text('CREATE TABLE "StockHistory" ("stockId" TEXT, date TEXT, close REAL)'))
+        conn.execute(text("""INSERT INTO "Stock" VALUES ('a', 'A'), ('b', 'B')"""))
+        for stock, when in [("a", f"{day} 00:00:00"), ("b", f"{day} 12:00:00"),
+                            ("a", f"{day + timedelta(days=1)} 12:00:00")]:
+            conn.execute(text('INSERT INTO "StockHistory" VALUES (:s, :d, 1.0)'), {"s": stock, "d": when})
+    monkeypatch.setattr(service, "db_engine", engine)
+    wide = service.load_close_panel(["A", "B"])
+    assert len(wide) == 2 and int(wide["B"].isna().sum()) == 1
 
 
 @pytest.mark.parametrize("missing", ["model", "db_engine"])

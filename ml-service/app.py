@@ -129,9 +129,9 @@ def load_close_panel(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows, columns=["ticker", "d", "close"])
-    df["d"] = pd.to_datetime(df["d"])
-    wide = df.pivot(index="d", columns="ticker", values="close")
-    return wide.sort_index().ffill()
+    # one row per calendar day: imports store different times of day for the same date
+    df["d"] = pd.to_datetime(df["d"]).dt.normalize()
+    return df.pivot_table(index="d", columns="ticker", values="close", aggfunc="last").sort_index()
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
@@ -160,7 +160,7 @@ def health():
 # more than 5 days apart, so both limits leave room for long holidays.
 MAX_SPAN_DAYS = 120  # calendar days covered by the last 60 bars
 MAX_STALE_DAYS = 10  # calendar days from the last bar to the market date
-MIN_PRICE_CHANGES = 10  # days the close changed among the last 20 bars (normally 17 or more)
+MIN_PRICE_CHANGES = 10  # days the close changed among the last 20 bars (lowest seen: 16)
 
 
 def history_problem(bars: pd.DataFrame) -> str | None:
@@ -239,20 +239,25 @@ def compute_signal(ticker: str) -> dict:
     }
 
 
-def aligned_price_matrix(tickers: list, lookback_days: int = 730):
-    """Daily closes from Postgres, forward-filled for portfolio math."""
+# A holding may miss this many trading days in a row and keep its last price. Longer holes, and
+# the time before it was listed, drop those dates for every holding. Prices are never back-filled.
+MAX_FILL_DAYS = 5
+
+
+def aligned_price_matrix(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
+    """Daily closes on the dates when every holding has a price."""
     wide = load_close_panel(tickers, lookback_days)
-    available = [t for t in tickers if t in wide.columns]
-    if len(available) < 2:
+    if len(tickers) < 2:
+        raise ValueError("Need at least 2 holdings to optimize")
+    for t in tickers:
+        real = int(wide[t].count()) if t in wide.columns else 0
+        if real < MIN_BARS:
+            raise ValueError(f"Not enough price history for {t}: {real} days, need {MIN_BARS}")
+    prices = wide[tickers].ffill(limit=MAX_FILL_DAYS).dropna()
+    if len(prices) < MIN_BARS:
         raise ValueError(
-            "Need OHLC history for at least 2 holdings in the database. "
-            "Run: docker compose exec core-api npm run import-history"
-        )
-    prices = wide[available].ffill().bfill()
-    prices = prices.loc[prices.notna().any(axis=1)]
-    if len(prices) < 60:
-        raise ValueError(f"Only {len(prices)} trading days overlap — import more history")
-    return prices, available
+            f"The holdings {', '.join(tickers)} share only {len(prices)} days of prices, need {MIN_BARS}")
+    return prices
 
 
 @app.route("/predict", methods=["POST"])
@@ -299,7 +304,7 @@ def optimize():
         from pypfopt import EfficientFrontier, expected_returns
         from pypfopt.risk_models import CovarianceShrinkage
 
-        prices, available = aligned_price_matrix(tickers, lookback_days=730)
+        prices = aligned_price_matrix(tickers, lookback_days=730)
 
         mu = expected_returns.mean_historical_return(prices, frequency=252)
         S = CovarianceShrinkage(prices, frequency=252).ledoit_wolf()
