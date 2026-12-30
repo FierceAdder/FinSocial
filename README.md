@@ -17,7 +17,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 | **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, React Three Fiber, Socket.IO client, Zustand |
 | **Core API** | Node.js **22+**, Express 5, Prisma 5, PostgreSQL + pgvector, Bull/Redis, Socket.IO |
 | **ML service** | Flask, XGBoost **v5** (3-class, 19 features, ±1.5% labels), ADX + Stochastic + ATR feature set |
-| **Gen-AI service** | FastAPI, Google Gemini, sentence-transformers |
+| **Gen-AI service** | FastAPI, Google Gemini |
 | **Local infra** | Docker Compose, Nginx reverse proxy |
 | **Production** | Vercel (SPA), Render (API + ML + Gen-AI), managed Postgres + Redis |
 
@@ -54,7 +54,7 @@ Minimum for local Docker:
 | File | Required |
 |------|----------|
 | `server/.env` | `JWT_SECRET` (64+ random chars), `DATABASE_URL` is set by Compose |
-| `gen-ai-service/.env` | `GEMINI_API_KEY` for real FinBot replies (keyword fallback without it) |
+| `gen-ai-service/.env` | `GEMINI_API_KEY` for real FinBot replies (without it FinBot says it cannot answer) |
 
 Optional: `NEWSAPI_KEY`, `SENDGRID_API_KEY`, `ALPHAVANTAGE_API_KEY` on the server (enables live quotes + chart OHLC from Alpha Vantage when set; Yahoo/DB fallback otherwise).
 
@@ -154,7 +154,7 @@ Takes a few minutes for all tickers.
 - **Holdings → Stocks** — Click a holding on your own profile to open `/app/stocks?ticker=…` for that symbol.
 - **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
 - **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
-- **FinBot** — Gemini; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); keyword fallback if all models fail.
+- **FinBot** — Gemini; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); says it is unavailable if all models fail.
 - **Sentiment** — Per-stock community votes; blended into stored signal confidence (70% ML / 30% community).
 - **Hindsight** — Replay a historical date and estimate P&amp;L.
 
@@ -272,7 +272,7 @@ cd gen-ai-service && pytest -v
 
 ### Render — gen-ai-service
 
-- Env: `DATABASE_URL`, `GEMINI_API_KEY`, optional `GEMINI_MODEL`
+- Env: `GEMINI_API_KEY`, optional `GEMINI_MODEL`
 
 ### Vercel — client
 
@@ -319,7 +319,6 @@ cd gen-ai-service && pytest -v
 
 | Variable | Required |
 |----------|----------|
-| `DATABASE_URL` | Yes |
 | `GEMINI_API_KEY` | Yes for real AI |
 | `INTERNAL_SERVICE_KEY` | Recommended (see core-api) |
 | `GEMINI_MODEL` | Primary model (default `gemini-3-flash-preview`) |

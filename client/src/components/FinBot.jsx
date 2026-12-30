@@ -197,11 +197,9 @@ const FinBot = () => {
 
   const subtitle = aiSource === 'gemini' || aiSource === 'gemini-fallback'
     ? 'Powered by Gemini'
-    : aiSource === 'fallback'
-      ? 'Demo replies — connect gen-ai for full AI'
-      : aiSource === 'error'
-        ? 'AI service unavailable'
-        : 'FinBot assistant';
+    : aiSource === 'error'
+      ? 'Not available right now'
+      : 'FinBot assistant';
 
   const windowStyle = !isMobile && finbotOpen
     ? { width: size.width, height: size.height }
@@ -229,7 +227,7 @@ const FinBot = () => {
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>FinBot</div>
-              <div style={{ fontSize: '0.72rem', color: aiSource === 'fallback' ? '#b45309' : 'var(--text3)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text3)' }}>
                 {subtitle}
               </div>
             </div>
@@ -250,6 +248,7 @@ const FinBot = () => {
         <form className="chatbot-input" onSubmit={handleSend}>
           <input
             type="text"
+            maxLength={2000}
             placeholder="Ask about stocks, portfolio, market..."
             value={input}
             onChange={(e) => setInput(e.target.value)}

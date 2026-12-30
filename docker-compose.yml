@@ -93,12 +93,8 @@ services:
     env_file:
       - ./gen-ai-service/.env
     environment:
-      DATABASE_URL: postgresql://finsocial:${POSTGRES_PASSWORD:-finsocial_dev}@postgres:5432/finsocial_db
       # Set in your shell or a root .env; blank means ml/ai do not check it.
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5002/health"]

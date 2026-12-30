@@ -4,6 +4,7 @@ const prisma = require('./utils/prisma');
 const logger = require('./utils/logger');
 const { parseChatMessage, allowSend, MAX_LENGTH } = require('./utils/chatMessage');
 const { createOriginCallback } = require('./utils/corsOrigins');
+const finbot = require('./services/finbotService');
 
 module.exports = (server) => {
   const io = new Server(server, {
@@ -32,7 +33,8 @@ module.exports = (server) => {
     socket.join(`user:${socket.user.userId}`);
 
     // Tribe Rooms
-    socket.on('join_room', async (roomId) => {
+    socket.on('join_room', async (roomId, ack) => {
+      const joined = typeof ack === 'function' ? ack : () => {};
       if (!roomId || typeof roomId !== 'string') {
         socket.emit('error', { message: 'Invalid roomId' });
         return;
@@ -44,6 +46,8 @@ module.exports = (server) => {
           return;
         }
         socket.join(roomId);
+        joined();
+        if (finbot.isWriting(roomId)) socket.emit('finbot:writing', { roomId, writing: true });
         logger.info('User joined room', { userId: socket.user.userId, roomId });
         io.to(roomId).emit('tribe:user_joined', { userId: socket.user.userId });
       } catch (error) {
@@ -100,6 +104,14 @@ module.exports = (server) => {
           isBot: false,
         });
         reply({ ok: true, id: savedMessage.id });
+        finbot
+          .onRoomMessage({
+            channelId: roomId,
+            userId: socket.user.userId,
+            content: text,
+            timestamp: savedMessage.timestamp,
+          })
+          .catch((error) => logger.error('FinBot room handling failed', { error: error.message }));
       } catch (error) {
         logger.error('Error saving chat message', { error: error.message });
         fail('Your message could not be saved. Please try again.');

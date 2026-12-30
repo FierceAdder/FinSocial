@@ -12,6 +12,7 @@ import {
 import { useSocket } from '../hooks/useSocket';
 import { sendChatMessage } from '../utils/sendChatMessage';
 import TribePollCard from '../components/TribePollCard';
+import FinBotMessage from '../components/FinBotMessage';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -53,6 +54,7 @@ const Tribe = () => {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(null);
   const [typingUsers, setTypingUsers] = useState([]);
+  const [finbotWriting, setFinbotWriting] = useState(false);
   const [pollModal, setPollModal] = useState(false);
   const [pollQ, setPollQ] = useState('');
   const [pollOptions, setPollOptions] = useState('');
@@ -66,6 +68,23 @@ const Tribe = () => {
   }, [currentChannel?.id]);
 
   const socket = useSocket({});
+  const [live, setLive] = useState(Boolean(socket?.connected));
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const update = () => setLive(socket.connected);
+    const down = () => {
+      setLive(false);
+      setFinbotWriting(false); // the "done" event cannot reach us now
+    };
+    update();
+    socket.on('connect', update);
+    socket.on('disconnect', down);
+    return () => {
+      socket.off('connect', update);
+      socket.off('disconnect', down);
+    };
+  }, [socket]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,12 +120,9 @@ const Tribe = () => {
   useEffect(() => {
     if (!currentChannel || !socket) return;
 
-    // The server forgets rooms on reconnect, and only members can send.
-    const joinRoom = () => socket.emit('join_room', currentChannel.id);
-    socket.on('connect', joinRoom);
-    if (socket.connected) joinRoom();
     setPollCountOverrides({});
     setSendError(null);
+    setFinbotWriting(false);
 
     const msgCache = getTribeMessagesCache(currentChannel.id);
     let left = false;
@@ -116,15 +132,28 @@ const Tribe = () => {
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
 
-    apiClient
+    // Merged by id, so fetching again after a reconnect adds only what was missed.
+    const loadMessages = () => apiClient
       .get(`/tribe/channels/${currentChannel.id}/messages`)
       .then((r) => {
         if (left) return;
-        setMessages(r.data);
-        setTribeMessagesCache(currentChannel.id, r.data);
+        setPollCountOverrides({});
+        setMessages((prev) => {
+          const byId = new Map([...prev, ...r.data].map((m) => [m.id, m]));
+          const next = [...byId.values()].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+          setTribeMessagesCache(currentChannel.id, next);
+          return next;
+        });
         setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
       })
       .catch(() => undefined);
+    loadMessages();
+
+    // The server forgets rooms on reconnect, and only members can send.
+    // Fetch once we are back in the room, so nothing falls between the two.
+    const rejoin = () => socket.emit('join_room', currentChannel.id, loadMessages);
+    socket.on('connect', rejoin);
+    if (socket.connected) socket.emit('join_room', currentChannel.id);
 
     const handleMessage = (msg) => {
       if (msg.channelId != null && msg.channelId !== currentChannel.id) return;
@@ -162,6 +191,18 @@ const Tribe = () => {
       setPollCountOverrides((prev) => ({ ...prev, [pollId]: results }));
     };
 
+    const onFinbotWriting = ({ roomId, writing }) => {
+      if (roomId === currentChannel.id) setFinbotWriting(writing);
+    };
+
+    // A FinBot problem only this user is told about.
+    const onFinbotNotice = ({ roomId, message }) => {
+      const other = roomId !== currentChannel.id && getTribeChannelsCache().find((c) => c.id === roomId);
+      setSendError(other ? `In #${other.name}: ${message}` : message);
+    };
+
+    socket.on('finbot:writing', onFinbotWriting);
+    socket.on('finbot:notice', onFinbotNotice);
     socket.on('receive_message', handleMessage);
     socket.on('tribe:typing', handleTyping);
     socket.on('tribe:poll', onPollPayload);
@@ -170,7 +211,9 @@ const Tribe = () => {
     return () => {
       left = true;
       socket.emit('leave_room', currentChannel.id);
-      socket.off('connect', joinRoom);
+      socket.off('connect', rejoin);
+      socket.off('finbot:writing', onFinbotWriting);
+      socket.off('finbot:notice', onFinbotNotice);
       socket.off('receive_message', handleMessage);
       socket.off('tribe:typing', handleTyping);
       socket.off('tribe:poll', onPollPayload);
@@ -219,30 +262,29 @@ const Tribe = () => {
     setSendError(null);
 
     const roomId = currentChannel.id;
+    const roomName = currentChannel.name;
     const send = async () => {
       const error = await sendChatMessage(socket, roomId, content);
+      if (!error) return;
       // Put the text back only if the reader is still in the room it was meant for.
-      if (error && channelIdRef.current === roomId) {
+      if (channelIdRef.current === roomId) {
         setInput(content);
         setSendError(error);
+      } else {
+        const short = content.length > 80 ? `${content.slice(0, 80)}...` : content;
+        setSendError(
+          <>
+            Your message to #{roomName} was not sent: &quot;{short}&quot;. {error}
+            {short !== content && (
+              <details>
+                <summary>Show the full message</summary>
+                <div style={{ maxHeight: 120, overflowY: 'auto' }}>{content}</div>
+              </details>
+            )}
+          </>,
+        );
       }
-      return !error;
     };
-
-    if (content.startsWith('@finbot')) {
-      if (!(await send())) {
-        setSending(false);
-        return;
-      }
-      try {
-        await apiClient.post('/tribe/finbot', { message: content.replace('@finbot', '').trim(), history: [] });
-      } catch (err) {
-        // Only the hourly limit is shown; other FinBot errors surface elsewhere.
-        if (err.response?.status === 429) setSendError(err.response.data?.error);
-      }
-      setSending(false);
-      return;
-    }
 
     if (content.startsWith('/poll ')) {
       const parsed = parsePollCommand(content);
@@ -333,7 +375,7 @@ const Tribe = () => {
           <div className="tribe-channel-tips">
             <div style={{ fontSize: '0.75rem', color: 'var(--text3)', padding: '12px', lineHeight: 1.6 }}>
               <strong>Commands:</strong><br />
-              @finbot — AI assistant<br />
+              @finbot: AI assistant<br />
               /poll Question/Yes/No/… or /poll Question | Yes | No
           </div>
         </div>
@@ -365,8 +407,8 @@ const Tribe = () => {
               {currentChannel?.description || (channelsError ? channelsError : 'Select a channel from the list')}
             </span>
             <div className="tribe-online-badge">
-              <span className="online-dot" />
-              <span style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>Live</span>
+              <span className="online-dot" style={live ? undefined : { background: 'var(--text3)' }} />
+              <span role="status" style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>{live ? 'Live' : 'Offline'}</span>
             </div>
             {currentChannel && (
               <button type="button" className="btn btn-sm" onClick={() => setPollModal(true)} style={{ marginLeft: 'auto' }}>
@@ -382,16 +424,33 @@ const Tribe = () => {
               </div>
             ) : (
               messages.map((msg, idx) => {
+                if (msg.isBot) {
+                  return (
+                    <div key={msg.id} className="msg-row msg-bot">
+                      <div className="msg-av" aria-hidden="true">FB</div>
+                      <div className="msg-body">
+                        <div className="msg-meta">
+                          <span className="msg-sender">FinBot, automated</span>
+                          <span className="msg-time">{formatTime(msg.timestamp)}</span>
+                        </div>
+                        <FinBotMessage role="bot" content={msg.content} />
+                      </div>
+                    </div>
+                  );
+                }
+
                 const msgUser = msg.user;
                 const isMe = msgUser?.id === user?.id || msg.userId === user?.id;
-                const name = msgUser ? `${msgUser.firstName || ''} ${msgUser.lastName || ''}`.trim() : 'User';
+                const fullName = msgUser ? `${msgUser.firstName || ''} ${msgUser.lastName || ''}`.trim() : 'User';
+                // Nobody gets to sign their messages as the bot.
+                const name = /fin\W*bot/i.test(fullName) ? 'Member' : fullName;
                 const verified = msgUser?.isVerified;
                 const showPollCard = Boolean(msg.pollId && msg.poll);
                 const pollCountsRaw = pollCountOverrides[msg.pollId] ?? tallyFromVotes(msg.poll?.options, msg.poll?.votes);
                 const userVote = msg.poll?.votes && user?.id ? msg.poll.votes[user.id] : null;
 
                 return (
-                  <div key={msg.id || idx} className={`msg-row ${isMe ? 'msg-me' : ''} ${msg.isBot ? 'msg-bot' : ''}`}>
+                  <div key={msg.id || idx} className={`msg-row ${isMe ? 'msg-me' : ''}`}>
                     {!isMe && <div className="msg-av">{msgUser ? initials(msgUser) : '?'}</div>}
                     <div className="msg-body">
                       {showPollCard ? (
@@ -405,7 +464,7 @@ const Tribe = () => {
                                 </span>
                                 <span className="msg-time">{formatTime(msg.timestamp)}</span>
                               </div>
-                              <div className={`msg-bubble poll-bubble ${msg.isBot ? 'bot' : ''}`}>
+                              <div className={`msg-bubble poll-bubble`}>
                                 <TribePollCard
                                   poll={msg.poll}
                                   counts={pollCountsRaw}
@@ -418,7 +477,7 @@ const Tribe = () => {
                           )}
                           {isMe && (
                             <>
-                              <div className={`msg-bubble poll-bubble mine ${msg.isBot ? 'bot' : ''}`}>
+                              <div className={`msg-bubble poll-bubble mine`}>
                                 <TribePollCard
                                   poll={msg.poll}
                                   counts={pollCountsRaw}
@@ -442,7 +501,7 @@ const Tribe = () => {
                               <span className="msg-time">{formatTime(msg.timestamp)}</span>
                             </div>
                           )}
-                          <div className={`msg-bubble ${isMe ? 'mine' : ''} ${msg.isBot ? 'bot' : ''}`}>
+                          <div className={`msg-bubble ${isMe ? 'mine' : ''}`}>
                             {msg.content}
                           </div>
                           {isMe && <div className="msg-time-me">{formatTime(msg.timestamp)}</div>}
@@ -454,11 +513,12 @@ const Tribe = () => {
               })
             )}
             {typingUsers.length > 0 && <div className="tribe-typing">Someone is typing...</div>}
+            <div className="tribe-typing" role="status">{finbotWriting ? 'FinBot is writing' : ''}</div>
             <div ref={messagesEndRef} />
           </div>
 
           {sendError && (
-            <div className="news-feed-error" role="alert" style={{ margin: '0 16px' }}>
+            <div className="news-feed-error" role="alert" style={{ margin: '0 16px', overflowWrap: 'anywhere' }}>
               {sendError}
             </div>
           )}
@@ -466,7 +526,7 @@ const Tribe = () => {
           <form className="tribe-input-bar" onSubmit={handleSend}>
               <input 
               className="tribe-msg-input"
-              placeholder={currentChannel ? `Message #${currentChannel.name}… — @finbot or /poll` : 'Select a channel...'}
+              placeholder={currentChannel ? `Message #${currentChannel.name}… (@finbot or /poll)` : 'Select a channel...'}
               value={input}
               onChange={handleTypingInput}
               disabled={!currentChannel}
