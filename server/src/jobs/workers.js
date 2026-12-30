@@ -6,6 +6,7 @@ const { refreshAllSignals } = require('../services/signalRefresher');
 const { updateStandings } = require('../services/standings');
 const { syncMarket } = require('../services/marketSync');
 const { marketDate, dayString } = require('../utils/marketClock');
+const { scoreOpenCalls } = require('../services/callService');
 
 const { fetchAndStoreNews } = require('../services/newsFetcher');
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
@@ -111,6 +112,7 @@ const startWorkers = () => {
 /** Sync the market, then refresh signals. The sync itself does not wait for Redis. */
 async function syncAndQueueSignals() {
   const result = await syncMarket();
+  await scoreOpenCalls().catch((err) => logger.error('[Worker] Call scoring failed', { error: err.message }));
   if (result.priced) {
     // One signal refresh per market date; a failed one is removed, so the next sync retries it.
     signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })

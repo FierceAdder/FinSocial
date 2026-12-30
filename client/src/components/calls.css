@@ -1,0 +1,24 @@
+.call-card,.call-consensus{margin-bottom:12px}
+.call-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:1rem}
+.call-name{font-weight:400;font-size:.82rem;color:var(--text2)}
+.call-meta{font-size:.8rem;color:var(--text2);margin-top:6px}
+/* Someone's own words: keep their line breaks, and never let a long word widen the page. */
+.call-reason{margin-top:8px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.call-result{margin-top:8px;font-weight:600;font-size:.88rem}
+.call-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px}
+.call-foot .call-meta{margin:0}
+.call-consensus p{font-size:.88rem;margin-bottom:10px}
+.call-consensus a.btn{display:inline-flex;align-items:center;min-height:40px;text-decoration:none}
+.calls-page .btn,.calls-page .forum-tab,.calls-page summary,.calls-page .call-choice{min-height:40px}
+.calls-page summary{cursor:pointer;font-size:.8rem;line-height:40px}
+.calls-page .btn[aria-disabled="true"]{opacity:.6}
+.model-list h3 a{display:inline-flex;align-items:center;min-height:40px;min-width:40px}
+.calls-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.calls-head .page-title{margin:0}
+.calls-note{font-size:.85rem;color:var(--text2);margin-bottom:12px}
+.calls-page h2{font-size:1rem;margin:20px 0 10px}
+.calls-consensus-list{list-style:none;font-size:.88rem;line-height:2}
+.call-choices{display:flex;gap:16px;border:0;padding:0}
+.call-choice{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.call-choice input{width:18px;height:18px}
+.model-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
