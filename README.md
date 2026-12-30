@@ -2,7 +2,7 @@
 
 FinSocial is a demo-ready social paper-trading platform for the Indian market (NSE/BSE). Users trade with virtual money, follow ML signals, chat in Tribe rooms, ask questions on the forum, and get help from FinBot — with real-time updates over WebSockets.
 
-The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools → Voices → FAQ → Start), a 3D candlestick hero scene, and a glass presentation deck with a curved timeline progress rail.
+The **landing page** opens on a playable Blind Replay round: a real share price with the name and dates hidden. Call the next 5 trading days and see what happened.
 
 ## Live demo
 
@@ -14,7 +14,7 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, React Three Fiber, Socket.IO client, Zustand |
+| **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, Socket.IO client, Zustand |
 | **Core API** | Node.js **22+**, Express 5, Prisma 5, PostgreSQL + pgvector, Bull/Redis, Socket.IO |
 | **ML service** | Flask, XGBoost **v5** (3-class, 19 features, ±1.5% labels), ADX + Stochastic + ATR feature set |
 | **Gen-AI service** | FastAPI, Google Gemini, sentence-transformers |
@@ -99,10 +99,9 @@ Takes a few minutes for all tickers.
 
 ### Landing & onboarding
 
-- **Hero** — 3D candlestick scene with parallax; value prop for NSE paper trading + community; stats marquee; scroll hint on the first viewport.
-- **Presentation deck (tablet/desktop)** — Six pinned slides (Hub, Flow, Tools, Voices, FAQ, Start) in one explore panel: left timeline with curved progress, right glass detail card. Wheel-driven scroll through slides.
-- **Mobile layout (≤768px)** — Same content as the deck, in a normal vertical scroll (hero → trust → feature sections → footer); no pinned deck or wheel capture.
-- **Trust strip** — Social proof pills before the product tour.
+- **Practice rounds:** six real rounds bundled with the page, so it works with no API. Rebuild them from stored history with `cd server && node prisma/export-demo-rounds.js`.
+- **Explanations:** what a reveal teaches, an example Lounge question, and how scores are compared with a baseline.
+- **Signed in:** the sign-up buttons become a way into the app.
 
 ### Trading & portfolio
 
@@ -363,7 +362,6 @@ See each service’s `.env.example` for the full list.
 | Profile holding opens stock list only | Restart core-api after profile API change; holdings need `stock.ticker` (fallback: `displayTicker.NS`). |
 | Wrong password sends you to landing | Deploy latest client (`skipAuthRedirect` on `/auth/login` and `/auth/register`). |
 | Logout lands on `/auth` | Deploy latest client — logout and protected-route redirect go to `/`. |
-| Landing deck scroll stuck | Hard refresh; ensure you are on latest client build. |
 
 ---
 
@@ -381,7 +379,7 @@ FinSocial is not affiliated with, sponsored by, or endorsed by TradingView. Trad
 ### Other notable libraries
 
 - [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/)
-- [Three.js](https://threejs.org/) / [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) — landing hero 3D scene
+- [Inter](https://github.com/rsms/inter) and [Archivo](https://github.com/Omnibus-Type/Archivo) fonts, SIL Open Font License (copies in `client/public/fonts/`)
 - [Recharts](https://recharts.org/) — portfolio analytics charts
 - [Socket.IO](https://socket.io/) — real-time Tribe and notifications
 - Market data via [Yahoo Finance](https://finance.yahoo.com/) and optional [Alpha Vantage](https://www.alphavantage.co/)

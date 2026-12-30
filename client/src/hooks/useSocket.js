@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import useStore from '../store';
-
-let sharedSocket = null;
-let currentToken = null;
+import { shared, disconnectSocket } from './socketState';
 
 /** Production: set VITE_BACKEND_URL to your API origin (e.g. https://xxx.onrender.com). Vercel cannot proxy WebSockets. */
 function socketBaseUrl() {
@@ -14,40 +12,22 @@ function socketBaseUrl() {
 
 function ensureSocket(token) {
   if (!token) {
-    if (sharedSocket) {
-      sharedSocket.disconnect();
-      sharedSocket = null;
-      currentToken = null;
-    }
+    disconnectSocket();
     return null;
   }
 
-  if (sharedSocket && currentToken === token) {
-    return sharedSocket;
+  if (shared.socket && shared.token === token) {
+    return shared.socket;
   }
 
-  if (sharedSocket) {
-    sharedSocket.disconnect();
-  }
+  disconnectSocket();
 
   const origin = socketBaseUrl();
   const opts = { auth: { token }, transports: ['websocket', 'polling'] };
   // No origin → same host as the page (local dev: Vite proxies /socket.io)
-  sharedSocket = origin ? io(origin, opts) : io(opts);
-  currentToken = token;
-  return sharedSocket;
-}
-
-export function getSocket() {
-  return sharedSocket;
-}
-
-export function disconnectSocket() {
-  if (sharedSocket) {
-    sharedSocket.disconnect();
-    sharedSocket = null;
-    currentToken = null;
-  }
+  shared.socket = origin ? io(origin, opts) : io(opts);
+  shared.token = token;
+  return shared.socket;
 }
 
 export function useSocket(eventHandlers = {}) {

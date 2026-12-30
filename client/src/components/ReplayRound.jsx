@@ -53,7 +53,7 @@ function Crowd({ crowd, outcome }) {
   );
 }
 
-function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
+function Round({ round, onCall, reveal, onNext, busy, error, replaced, plate }) {
   const [choice, setChoice] = useState(null);
   const [reason, setReason] = useState('');
   const headingRef = useRef(null);
@@ -109,6 +109,8 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
         <h2 ref={questionRef} tabIndex={-1}>What happens over the next 5 trading days?</h2>
         <p>This is a real Indian company&rsquo;s share price, with the name and dates hidden.</p>
       </header>
+
+      {plate}
 
       <ReplayChart bars={round.bars} outcomeBars={reveal?.outcomeBars} revealed={revealed} />
 
@@ -167,7 +169,8 @@ function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
             <p>{result.sentence}</p>
           </div>
           <div className="replay-details">
-            <div>
+            {/* A plate already shows the name on screen, so this copy is then for screen readers only. */}
+            <div className={plate ? 'replay-sr' : undefined}>
               <p className="replay-name">
                 {reveal.name} <span>{reveal.ticker.replace(/\.(NS|BO)$/, '')}, {reveal.sector}</span>
               </p>
