@@ -449,6 +449,9 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .form-label{display:block;font-size:.82rem;font-weight:600;margin-bottom:6px;color:var(--text)}
 .form-input{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius);font-size:.9rem;font-family:var(--font);outline:none;background:var(--bg)}
 .form-input:focus{border-color:var(--accent)}
+.form-hint{margin-top:6px;font-size:.78rem;color:var(--text2)}
+.form-error{margin-top:6px;font-size:.78rem;color:#dc2626}
+.form-input[aria-invalid="true"]{border-color:#dc2626}
 
 /* ═══ PORTFOLIO ENHANCED ═══ */
 .risk-metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
@@ -504,11 +507,6 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 }
 .auth-password-toggle:hover{color:var(--text);background:var(--bg2)}
 .auth-submit{width:100%;padding:12px;font-size:.95rem}
-.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;font-size:.78rem;color:var(--text3)}
-.auth-divider::before,.auth-divider::after{content:'';flex:1;height:1px;background:var(--border)}
-.auth-social{display:flex;gap:10px}
-.auth-social-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);font-size:.85rem;font-weight:500;cursor:pointer;transition:all .15s;font-family:var(--font)}
-.auth-social-btn:hover{background:var(--bg2);border-color:var(--text3)}
 .auth-security{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:16px;font-size:.72rem;color:var(--text3)}
 
 /* ═══ NOTIFICATIONS ═══ */

@@ -68,7 +68,7 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
               {user.firstName} {user.lastName}
               {user.isVerified && <span className="verified-badge" title="Verified Trader">✓</span>}
             </strong>
-            <span>{user.experienceLevel === 'advanced' ? 'Verified Trader' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
+            <span>{user.isVerified ? 'Verified Trader' : user.experienceLevel === 'advanced' ? 'Advanced' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
           </div>
           <button
             className="logout-btn"
