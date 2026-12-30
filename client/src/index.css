@@ -560,9 +560,10 @@ button.notif-item{cursor:pointer}
 .trade-facts>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:3px 0}
 .trade-facts dd{margin:0 0 0 auto;font-weight:700}
 .trade-submit{width:100%;margin-top:8px}
-.trade-submit:disabled{opacity:.5;cursor:not-allowed}
+.trade-submit[aria-disabled="true"],.modal-close[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.trade-result:empty{display:none}
 .trade-tab.active:not([data-side]){background:var(--accent);color:#fff}
-.trade-done p{margin-bottom:8px}
+.trade-result{margin-bottom:8px}
 .first-steps{margin-bottom:16px}
 .first-steps-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .first-steps ol{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}

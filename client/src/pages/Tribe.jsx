@@ -64,6 +64,9 @@ const Tribe = () => {
   const [pollQ, setPollQ] = useState('');
   const [pollOptions, setPollOptions] = useState('');
   const [pollError, setPollError] = useState('');
+  const [creatingPoll, setCreatingPoll] = useState(false);
+  const pollBusy = useRef(false); // set at once, so a double Enter cannot create two polls
+  const pollFormOpen = useRef(false);
   const [voteError, setVoteError] = useState(null); // { pollId, message }
   const [pollCountOverrides, setPollCountOverrides] = useState({});
   const messagesEndRef = useRef(null);
@@ -330,6 +333,11 @@ const Tribe = () => {
     }
   };
 
+  const showPollForm = (open) => {
+    pollFormOpen.current = open;
+    setPollModal(open);
+  };
+
   const handleCreatePoll = async (e) => {
     e.preventDefault();
     const opts = pollOptions.split(/[,|]/).map((o) => o.trim()).filter(Boolean);
@@ -338,14 +346,24 @@ const Tribe = () => {
       setPollError('Give a question and at least two options.');
       return;
     }
+    if (pollBusy.current) return;
+    pollBusy.current = true;
+    setCreatingPoll(true);
+    const { id: roomId, name: roomName } = currentChannel;
     try {
-      const { data } = await apiClient.post(`/tribe/channels/${currentChannel.id}/polls`, { question: pollQ, options: opts });
-      if (data?.announcement) mergeAnnouncement(data.announcement);
-      setPollModal(false);
+      const { data } = await apiClient.post(`/tribe/channels/${roomId}/polls`, { question: pollQ, options: opts });
+      if (data?.announcement && channelIdRef.current === roomId) mergeAnnouncement(data.announcement);
+      showPollForm(false);
       setPollQ('');
       setPollOptions('');
     } catch (err) {
-      setPollError(err.response?.data?.error || 'The poll was not created. Try again.');
+      const message = err.response?.data?.error || 'The poll was not created. Try again.';
+      // With the form closed, the room is the only place left to say so.
+      if (pollFormOpen.current) setPollError(message);
+      else setSendError(`Your poll for #${roomName} was not created. ${message}`);
+    } finally {
+      pollBusy.current = false;
+      setCreatingPoll(false);
     }
   };
 
@@ -441,7 +459,7 @@ const Tribe = () => {
               <span role="status" style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>{live ? 'Live' : 'Offline'}</span>
             </div>
             {currentChannel && (
-              <button type="button" className="btn btn-sm" onClick={() => { setPollError(''); setPollModal(true); }} style={{ marginLeft: 'auto' }}>
+              <button type="button" className="btn btn-sm" onClick={() => { setPollError(''); showPollForm(true); }} style={{ marginLeft: 'auto' }}>
                 📊 Create Poll
               </button>
             )}
@@ -583,7 +601,7 @@ const Tribe = () => {
       </div>
 
       {pollModal && (
-        <Modal title={`Create Poll in #${currentChannel?.name}`} onClose={() => setPollModal(false)}>
+        <Modal title={`Create Poll in #${currentChannel?.name}`} onClose={() => showPollForm(false)}>
           <form onSubmit={handleCreatePoll}>
             <div className="form-group">
               <label className="form-label" htmlFor="poll-question">Poll Question</label>
@@ -594,7 +612,7 @@ const Tribe = () => {
               <input id="poll-options" className="form-input" type="text" placeholder="Buy, Sell, Hold" value={pollOptions} onChange={(e) => setPollOptions(e.target.value)} required />
             </div>
             {pollError && <p className="form-error" role="alert">{pollError}</p>}
-            <button className="btn btn-primary" type="submit">Create Poll</button>
+            <button className="btn btn-primary" type="submit" aria-disabled={creatingPoll || undefined}>{creatingPoll ? 'Creating…' : 'Create Poll'}</button>
           </form>
         </Modal>
       )}
