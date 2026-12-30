@@ -11,10 +11,12 @@ import {
 import HoldingTickerMenu from '../components/HoldingTickerMenu';
 import PageState from '../components/PageState';
 import Term from '../components/Term';
+import MoneyPanel from '../components/MoneyPanel';
+import { price, rupees, signedPrice } from '../utils/money';
 import { APP_BASE } from '../constants/routes';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 
-const SECTOR_COLORS = ['#2563eb', '#16a34a', '#dc2626', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'];
+const SECTOR_COLORS = ['var(--accent)', '#3b82f6', '#f59e0b', '#14b8a6', '#a78bfa', '#ec4899', '#84cc16', '#94a3b8'];
 
 const Portfolio = () => {
   const navigate = useNavigate();
@@ -108,12 +110,6 @@ const Portfolio = () => {
     }
   };
 
-  const balance = portfolioData?.balance ?? 0;
-  const totalPnl = portfolioData?.totalPnl ?? 0;
-  const returnsPct = portfolioData?.totalInvested > 0
-    ? ((totalPnl / portfolioData.totalInvested) * 100).toFixed(2)
-    : '0.00';
-
   // Sector allocation for pie chart
   const sectorData = holdings.reduce((acc, h) => {
     const sector = h.sector || 'Other';
@@ -122,7 +118,9 @@ const Portfolio = () => {
     if (existing) existing.value += val;
     else acc.push({ name: sector, value: val });
     return acc;
-  }, []);
+  }, []).sort((a, b) => b.value - a.value);
+  const sectorTotal = sectorData.reduce((sum, s) => sum + s.value, 0);
+  const widest = Math.max(...holdings.map((h) => Math.abs(h.pnlPct ?? 0)), 1);
 
   if (!portfolioData) {
     return (
@@ -139,27 +137,37 @@ const Portfolio = () => {
     <div className="page fade-in">
       <h1 className="page-title">Portfolio</h1>
 
-      <div className="port-summary">
-        <div className="card port-stat">
-          <div className="val mono">₹{(balance / 100000).toFixed(2)}L</div>
-          <div className="lbl">Practice cash left (L = <Term id="lakh">lakh</Term>)</div>
-        </div>
-        <div className="card port-stat">
-          <div className={`val mono ${totalPnl >= 0 ? 'positive' : 'negative'}`}>
-            {totalPnl >= 0 ? '+' : ''}₹{totalPnl.toFixed(0)}
-          </div>
-          <div className="lbl">Total <Term id="pnl">P&L</Term> on your shares</div>
-        </div>
-        <div className="card port-stat">
-          <div className={`val mono ${parseFloat(returnsPct) >= 0 ? 'positive' : 'negative'}`}>
-            {parseFloat(returnsPct) >= 0 ? '+' : ''}{returnsPct}%
-          </div>
-          <div className="lbl">Gain or loss on what you paid</div>
-        </div>
-        <div className="card port-stat">
-          <div className="val">{holdings.length}</div>
-          <div className="lbl">Companies you own</div>
-        </div>
+      <div className={sectorData.length ? 'port-top' : 'port-top is-single'}>
+        <MoneyPanel data={{ ...portfolioData, holdings }} />
+        {sectorData.length > 0 && (
+          <section className="card port-sectors" aria-labelledby="sector-heading">
+            <h2 id="sector-heading" className="card-title">Your money by type of business</h2>
+            <p className="dashboard-section-desc">Spreading it across several is called <Term id="diversification">diversification</Term>.</p>
+            <div className="port-sectors-body">
+              <div className="port-donut" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={sectorData} innerRadius="66%" outerRadius="100%" startAngle={90} endAngle={-270} paddingAngle={sectorData.length > 1 ? 2 : 0} stroke="none" animationDuration={900} dataKey="value" nameKey="name">
+                      {sectorData.map((entry, index) => (
+                        <Cell key={entry.name} fill={SECTOR_COLORS[index % SECTOR_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v) => rupees(v)} contentStyle={{ background: 'var(--bg)', border: '1px solid var(--border2)', borderRadius: 8 }} itemStyle={{ color: 'var(--text)' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="port-legend">
+                {sectorData.map((s, index) => (
+                  <li key={s.name}>
+                    <i style={{ background: SECTOR_COLORS[index % SECTOR_COLORS.length] }} aria-hidden="true" />
+                    <span>{s.name}</span>
+                    <strong>{sectorTotal > 0 ? Math.round((s.value / sectorTotal) * 100) : 0}%</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
       </div>
 
       <div className="grid-2" style={{ marginBottom: '20px' }}>
@@ -205,23 +213,26 @@ const Portfolio = () => {
                       </td>
                       <td><span className="badge badge-gray">{h.sector}</span></td>
                       <td>{h.qty}</td>
-                      <td className="mono">₹{h.avg?.toFixed(2)}</td>
+                      <td className="mono">{price(h.avg ?? 0)}</td>
                       {h.ltp == null ? (
                         <>
                           <td>No price yet</td>
-                          <td className="mono">₹{h.currentValue?.toFixed(2)} at cost</td>
+                          <td className="mono">{price(h.currentValue ?? 0)} at cost</td>
                           <td>No price yet</td>
                           <td>No price yet</td>
                         </>
                       ) : (
                         <>
-                          <td className="mono">₹{h.ltp.toFixed(2)}</td>
-                          <td className="mono">₹{h.currentValue?.toFixed(2)}</td>
+                          <td className="mono">{price(h.ltp)}</td>
+                          <td className="mono">{price(h.currentValue ?? 0)}</td>
                           <td className={`mono ${h.pnl >= 0 ? 'positive' : 'negative'}`}>
-                            {h.pnl >= 0 ? '+' : ''}₹{h.pnl?.toFixed(2)}
+                            {signedPrice(h.pnl ?? 0)}
                           </td>
                           <td className={`mono ${h.pnlPct >= 0 ? 'positive' : 'negative'}`}>
-                            {h.pnlPct >= 0 ? '+' : ''}{h.pnlPct?.toFixed(2)}%
+                            <span className="pnl-cell">
+                              {h.pnlPct >= 0 ? '+' : ''}{h.pnlPct?.toFixed(2)}%
+                              <i aria-hidden="true"><b className={h.pnlPct >= 0 ? 'is-up' : 'is-down'} style={{ width: `${(Math.abs(h.pnlPct ?? 0) / widest) * 50}%` }} /></i>
+                            </span>
                           </td>
                         </>
                       )}
@@ -245,31 +256,8 @@ const Portfolio = () => {
         </div>
       </div>
 
-      {/* Sector Pie + Optimizer */}
-      {(sectorData.length > 0 || optimizeResult) && (
-        <div className="portfolio-insights-grid">
-          {sectorData.length > 0 && (
-            <div className="card portfolio-sector-card">
-              <div className="card-title">Your money by type of business</div>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text2)' }}>
-                Spreading it across several is called <Term id="diversification">diversification</Term>.
-              </p>
-              <div className="portfolio-sector-chart">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={sectorData} cx="50%" cy="50%" outerRadius={80} dataKey="value" nameKey="name">
-                      {sectorData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={SECTOR_COLORS[index % SECTOR_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(v) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`} />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-
+      {optimizeResult && (
+        <div className="portfolio-insights">
           {optimizeResult && (
             <div className="card portfolio-optimize-card">
               <div className="card-title portfolio-optimize-title">
@@ -330,8 +318,8 @@ const Portfolio = () => {
                       <td className="mono" style={{ fontWeight: 700 }}>{t.stock?.displayTicker}</td>
                       <td><span className={`badge ${t.side === 'BUY' ? 'badge-green' : 'badge-red'}`}>{t.side}</span></td>
                       <td>{t.quantity}</td>
-                      <td className="mono">₹{t.executionPrice?.toFixed(2)}</td>
-                      <td className="mono">₹{t.totalValue?.toFixed(2)}</td>
+                      <td className="mono">{price(t.executionPrice ?? 0)}</td>
+                      <td className="mono">{price(t.totalValue ?? 0)}</td>
                       <td style={{ fontSize: '0.78rem', color: 'var(--text3)' }}>{t.reason || 'None'}</td>
                     </tr>
                   ))}

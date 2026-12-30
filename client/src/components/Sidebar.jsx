@@ -4,6 +4,8 @@ import { useLogout } from '../hooks/useLogout';
 import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle, EyeOff, Megaphone } from 'lucide-react';
 import { APP_BASE } from '../constants/routes';
 import MarketDate from './MarketDate';
+import Logo from './Logo';
+import ThemeToggle from './ThemeToggle';
 import MentorBadge from './MentorBadge';
 
 
@@ -30,13 +32,11 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
     <aside className={`sidebar ${mobileOpen ? 'open' : ''}`} id="sidebar">
       <div className="sidebar-top">
         <div className="logo">
-          <svg viewBox="0 0 28 28" fill="none" width="28" height="28">
-            <rect width="28" height="28" rx="6" fill="#111"/>
-            <path d="M7 20V12l5-4v12M16 20V8l5-4v16" stroke="#fff" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
+          <Logo />
           <span>FinSocial</span>
         </div>
         <div className="sidebar-top-actions">
+          <ThemeToggle />
           <button className="notif-bell" onClick={onNotifClick} aria-label="Notifications">
             <Bell size={18} />
             {unreadCount > 0 && <span className="notif-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}

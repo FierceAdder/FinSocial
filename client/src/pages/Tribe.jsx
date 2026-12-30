@@ -406,7 +406,7 @@ const Tribe = () => {
               </div>
             )}
             {!channelsLoading && channelsError && (
-              <div style={{ padding: '12px', color: '#dc2626', fontSize: '0.85rem', lineHeight: 1.5 }}>
+              <div style={{ padding: '12px', color: 'var(--red)', fontSize: '0.85rem', lineHeight: 1.5 }}>
                 {channelsError}
               </div>
             )}

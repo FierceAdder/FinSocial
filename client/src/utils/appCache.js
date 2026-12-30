@@ -9,7 +9,7 @@ const emptyCache = () => ({
     fetchedAt: 0,
     chartStockOptions: [],
     trendingTickers: [],
-    topStock: null,
+    market: [],
     chartTicker: null,
     portfolioStats: null,
     chartBaseHistory: [],
@@ -138,7 +138,7 @@ export function homeCacheSnapshot() {
   return {
     chartStockOptions: h.chartStockOptions,
     trendingTickers: h.trendingTickers,
-    topStock: h.topStock,
+    market: h.market,
     chartTicker: h.chartTicker,
     portfolioStats: h.portfolioStats,
     chartBaseHistory: h.chartBaseHistory,

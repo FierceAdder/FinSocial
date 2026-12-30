@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
@@ -116,9 +117,9 @@ const ForumDetail = () => {
       <div className="card question-detail" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', gap: '16px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', minWidth: '48px' }}>
-            <button className="vote-btn vote-up" onClick={() => handleVoteQ(1)}>▲</button>
+            <button className="vote-btn vote-up" aria-label="Vote up" onClick={() => handleVoteQ(1)}><ChevronUp size={18} aria-hidden="true" /></button>
             <span className="vote-score">{question.votes}</span>
-            <button className="vote-btn vote-down" onClick={() => handleVoteQ(-1)}>▼</button>
+            <button className="vote-btn vote-down" aria-label="Vote down" onClick={() => handleVoteQ(-1)}><ChevronDown size={18} aria-hidden="true" /></button>
           </div>
           <div style={{ flex: 1 }}>
             <h2 className="question-detail-title">{question.title}</h2>
@@ -145,9 +146,9 @@ const ForumDetail = () => {
           <div key={a.id} className={`card answer-card ${a.isAccepted ? 'answer-accepted' : ''}`} style={{ marginBottom: '12px' }}>
             <div style={{ display: 'flex', gap: '16px' }}>
               <div className="answer-vote-col">
-                <button className="vote-btn vote-up" onClick={() => handleVoteA(a.id, 1)}>▲</button>
+                <button className="vote-btn vote-up" aria-label="Vote up" onClick={() => handleVoteA(a.id, 1)}><ChevronUp size={18} aria-hidden="true" /></button>
                 <span className="vote-score">{a.votes}</span>
-                <button className="vote-btn vote-down" onClick={() => handleVoteA(a.id, -1)}>▼</button>
+                <button className="vote-btn vote-down" aria-label="Vote down" onClick={() => handleVoteA(a.id, -1)}><ChevronDown size={18} aria-hidden="true" /></button>
                 {a.isAccepted && <div className="accepted-check" title="Accepted answer">✓</div>}
                 {question.userId === user?.id && !a.isAccepted && (
                   <button className="btn btn-sm" style={{ marginTop: '4px', fontSize: '0.7rem', color: 'var(--green)' }} onClick={() => handleAccept(a.id)}>
@@ -175,14 +176,14 @@ const ForumDetail = () => {
       <div className="card write-answer-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <h3 style={{ fontSize: '0.95rem', fontWeight: 700 }}>Your Answer</h3>
-          <button className="btn btn-sm" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff', border: 'none' }}
+          <button className="btn btn-sm" style={{ background: 'var(--blue-fill)', color: '#fff', border: 'none' }}
             onClick={handleAiSuggest} disabled={loadingAi}>
             {loadingAi ? 'Writing...' : 'Draft with AI'}
           </button>
         </div>
         {aiError && <p className="form-error" role="alert">{aiError}</p>}
         {aiSuggestion && (
-          <div style={{ marginBottom: '10px', padding: '10px', background: 'var(--blue-bg)', border: '1px solid #c7d2fe', borderRadius: 'var(--radius)', fontSize: '0.82rem', color: 'var(--text2)' }}>
+          <div style={{ marginBottom: '10px', padding: '10px', background: 'var(--blue-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.82rem', color: 'var(--text2)' }}>
             <strong>AI Draft:</strong> {aiSuggestion}
           </div>
         )}

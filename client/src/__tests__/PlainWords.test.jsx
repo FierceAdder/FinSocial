@@ -64,7 +64,7 @@ describe('plain words', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Compare a different mix' }));
     await screen.findByText(/safe deposit as 6% a year/);
     opens({
-      lakh: 'lakh', 'P&L': 'pnl', 'Avg cost': 'average-cost', 'market date': 'market-date',
+      'practice money': 'paper-trading', 'P&L': 'pnl', 'Avg cost': 'average-cost', 'market date': 'market-date',
       diversification: 'diversification', 'Sharpe ratio': 'sharpe',
     });
   });
@@ -84,7 +84,7 @@ describe('plain words', () => {
   it('explains the words in the stock list', async () => {
     page(<Stocks />);
     await termNamed('NSE');
-    opens({ NSE: 'nse', Signal: 'expected-swing', 'market date': 'market-date' });
+    opens({ NSE: 'nse', 'expected swing': 'expected-swing', 'market date': 'market-date' });
   });
 
   it('explains the words on one stock', async () => {
@@ -133,7 +133,7 @@ describe('plain words', () => {
     page(<Home />);
     await termNamed('Baseline');
     opens({
-      lakh: 'lakh', 'P&L': 'pnl', Signal: 'expected-swing', confidence: 'confidence', sentiment: 'sentiment',
+      'practice money': 'paper-trading', 'P&L': 'pnl', Signals: 'expected-swing', confidence: 'confidence', sentiment: 'sentiment',
       'Blind Replay': 'blind-replay', Baseline: 'baseline',
     });
   });

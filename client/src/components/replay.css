@@ -1,7 +1,7 @@
 .replay{width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .replay h2{outline:none;font-size:1.5rem;font-weight:800;line-height:1.25;letter-spacing:-.02em;text-wrap:balance}
 .replay header p{margin-top:4px;color:var(--text2)}
-.replay ::selection{background:var(--accent);color:#fff}
+.replay ::selection{background:var(--accent);color:var(--on-accent)}
 .replay-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .replay-chart-frame{display:grid;grid-template-columns:minmax(0,1fr) 30px;column-gap:4px}
@@ -21,14 +21,14 @@
 .replay-reason{display:block}
 .replay-reason span{display:block;font-weight:600;margin-bottom:6px}
 .replay-reason textarea{display:block;width:100%;padding:10px 12px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--bg);color:var(--text);font:inherit;font-size:max(16px,1rem);line-height:1.4;resize:vertical;caret-color:var(--accent)}
-.replay-reason textarea::placeholder{color:#6c757d}
+.replay-reason textarea::placeholder{color:var(--text3)}
 .replay-calls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .replay-call{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:72px;padding:12px 6px;border:1px solid var(--text);border-radius:var(--radius);background:var(--bg);color:var(--text);font:inherit;text-align:center;cursor:pointer;touch-action:manipulation;transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 160ms ease}
 .replay-call strong{font-size:1.25rem;font-weight:800;line-height:1.2}
 .replay-call span{font-size:.85rem;line-height:1.3;color:var(--text2);text-wrap:balance}
 .replay-call:active{transform:scale(.97)}
-.replay-call[aria-pressed=true]{background:var(--accent);color:#fff}
-.replay-call[aria-pressed=true] span{color:#fff}
+.replay-call[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.replay-call[aria-pressed=true] span{color:var(--on-accent)}
 .replay-call[aria-disabled=true]{cursor:progress;transform:none}
 .replay-call[aria-disabled=true]:not([aria-pressed=true]){opacity:.5}
 .replay-calls.is-locked .replay-call{cursor:default}
@@ -37,7 +37,7 @@
 .replay-error .btn[aria-disabled=true]{opacity:.5;cursor:progress}
 .replay-hint{margin-top:8px;min-height:1.5em;font-size:.85rem;color:var(--text2);text-align:center}
 @media(hover:none){.replay-keys{display:none}}
-.replay-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid var(--red);border-radius:var(--radius);background:var(--red-bg);color:#991b1b}
+.replay-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid var(--red);border-radius:var(--radius);background:var(--red-bg);color:var(--red)}
 
 .replay-result h3{font-size:1.3rem;font-weight:800;line-height:1.3;letter-spacing:-.02em;text-wrap:balance;outline:none}
 .replay-result p{margin-top:6px;max-width:65ch}
@@ -68,9 +68,12 @@
 .replay-outcome{animation:replay-draw 240ms cubic-bezier(0.23,1,0.32,1) backwards}
 .replay-result{animation:replay-rise 240ms cubic-bezier(0.23,1,0.32,1) 480ms backwards}
 .replay-details{animation:replay-rise 240ms cubic-bezier(0.23,1,0.32,1) 640ms backwards}
+/* A new chart is drawn from left to right, the way it happened. */
+.replay-past{animation:replay-sweep 1100ms cubic-bezier(.65,0,.35,1) backwards}
+@keyframes replay-sweep{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes replay-draw{from{opacity:0}}
 @keyframes replay-rise{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){
-  .replay-outcome,.replay-result,.replay-details{animation:none}
+  .replay-past,.replay-outcome,.replay-result,.replay-details{animation:none}
   .replay-call,.replay-next{transition:none}
 }

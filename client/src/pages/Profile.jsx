@@ -6,6 +6,7 @@ import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 import MentorBadge from '../components/MentorBadge';
 import Modal from '../components/Modal';
+import { rupees } from '../utils/money';
 import Term from '../components/Term';
 
 /* ── helpers ─────────────────────────────────────────── */
@@ -366,7 +367,7 @@ const Profile = () => {
         <StatPill
           label={<><Term id="pnl">Profit or loss</Term> on shares held</>}
           value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '-'}
-          sub={returnsPct != null ? (returnsPct >= 0 ? '▲ Not losing' : '▼ Losing money') : 'No data yet'}
+          sub={returnsPct != null ? (returnsPct >= 0 ? 'Not losing' : 'Losing money') : 'No data yet'}
         />
         <StatPill
           label="Sales made at a profit"
@@ -384,7 +385,7 @@ const Profile = () => {
         {portfolioValue != null && (
           <StatPill
             label="Cash and shares"
-            value={`₹${(portfolioValue / 100000).toFixed(1)}L`}
+            value={rupees(portfolioValue)}
           />
         )}
       </div>

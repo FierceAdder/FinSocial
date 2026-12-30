@@ -24,6 +24,8 @@ vi.mock('lightweight-charts', () => ({
     const chart = {
       addSeries: () => { series.push(chart); return { setData: () => {} }; },
       removeSeries: () => {},
+      subscribeCrosshairMove: () => {},
+      unsubscribeCrosshairMove: () => {},
       applyOptions: () => {},
       priceScale: () => ({ applyOptions: () => {} }),
       timeScale: () => ({ fitContent: () => {} }),
@@ -87,7 +89,7 @@ describe('Portfolio', () => {
     expect(screen.queryByText(/10\.00L/)).toBeNull();
     api.get.mockResolvedValue({ data: { balance: 500000, holdings: [] } });
     fireEvent.click(retry);
-    expect(await screen.findByText('₹5.00L')).toBeTruthy();
+    expect(await screen.findByText('₹5,00,000', { selector: 'dd' })).toBeTruthy();
   });
 });
 

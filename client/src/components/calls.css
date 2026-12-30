@@ -15,9 +15,14 @@
 .model-list h3 a{display:inline-flex;align-items:center;min-height:40px;min-width:40px}
 .calls-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .calls-head .page-title{margin:0}
-.calls-note{font-size:.85rem;color:var(--text2);margin-bottom:12px}
-.calls-page h2{font-size:1rem;margin:20px 0 10px}
-.calls-consensus-list{list-style:none;font-size:.88rem;line-height:2}
+.calls-note{font-size:.88rem;max-width:78ch;color:var(--text2);margin-bottom:12px}
+.calls-page h2{font-size:1.15rem;font-weight:700;letter-spacing:-.01em;margin:28px 0 12px}
+.calls-consensus-list{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:16px 32px;font-size:.92rem}
+.calls-consensus-list i{display:flex;gap:2px;height:10px;margin-top:6px}
+.calls-consensus-list b{flex-basis:0;background:var(--green);border-radius:2px;transform-origin:left;animation:call-grow 600ms var(--ease) backwards}
+.calls-consensus-list b.is-sell{background:var(--red);transform-origin:right}
+@keyframes call-grow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.calls-consensus-list b{animation:none}}
 .call-choices{display:flex;gap:16px;border:0;padding:0}
 .call-choice{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
 .call-choice input{width:18px;height:18px}

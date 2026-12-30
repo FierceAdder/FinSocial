@@ -28,18 +28,18 @@ describe('Hindsight', () => {
     await screen.findByText(/29 Nov 2026/);
 
     await replay('2026-10-01');
-    expect(screen.getByText('-50.00%')).toBeTruthy();
+    expect(screen.getByText(/^-50\.00%/)).toBeTruthy();
     // The stock's last bar is older than the market date, so the price carries the bar's date.
-    expect(screen.getByText('Price on 1 Oct 2026:')).toBeTruthy();
+    expect(screen.getAllByText('Price on 1 Oct 2026:')).toHaveLength(2);
     expect(screen.getByText('Worth on 1 Oct 2026')).toBeTruthy();
-    expect(screen.queryByText('As a yearly rate')).toBeNull();
+    expect(screen.queryByText(/as a yearly rate/)).toBeNull();
 
     await replay('2025-01-15'); // last bar 1 Oct 2026, 624 days: 0.5 ^ (365 / 624) - 1
-    expect(screen.getByText('-33.3%')).toBeTruthy();
+    expect(screen.getByText(/-33\.3% as a yearly rate/)).toBeTruthy();
 
     fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2025-02-01' } });
     expect(screen.queryByRole('button', { name: 'See how it did' })).toBeNull();
-    expect(screen.queryByText('-33.3%')).toBeNull();
+    expect(screen.queryByText(/-33\.3%/)).toBeNull();
   });
 
   it('does not refill a cleared scenario with a late reply', async () => {

@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
@@ -90,7 +91,7 @@ const Forum = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <div>
           <h1 className="page-title" style={{ marginBottom: 0 }}>Q&A Forum</h1>
-          <p style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Stack Overflow for Indian investors</p>
+          <p style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Ask anything about investing in India</p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowAskForm(!showAskForm)}>
           {showAskForm ? 'Cancel' : '+ Ask Question'}
@@ -151,11 +152,11 @@ const Forum = () => {
               onClick={() => navigate(`${APP_BASE}/forum/${q.id}`)}>
               <div style={{ display: 'flex', gap: '16px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '48px' }}>
-                  <button className="feed-btn" onClick={(e) => handleVote(q.id, 1, e)}>▲</button>
+                  <button className="feed-btn" aria-label="Vote up" onClick={(e) => handleVote(q.id, 1, e)}><ChevronUp size={18} aria-hidden="true" /></button>
                   <span style={{ fontWeight: 700, fontSize: '1rem' }}>{q.votes || 0}</span>
-                  <button className="feed-btn" onClick={(e) => handleVote(q.id, -1, e)}>▼</button>
+                  <button className="feed-btn" aria-label="Vote down" onClick={(e) => handleVote(q.id, -1, e)}><ChevronDown size={18} aria-hidden="true" /></button>
                   <div className={`answers-count ${q._count?.answers > 0 ? 'has-accepted' : ''}`}>
-                    {q._count?.answers || 0}A
+                    {q._count?.answers || 0} {q._count?.answers === 1 ? 'answer' : 'answers'}
                   </div>
                 </div>
                 <div style={{ flex: 1 }}>

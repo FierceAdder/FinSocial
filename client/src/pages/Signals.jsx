@@ -104,7 +104,12 @@ function Community({ calls, onBack, busy, error }) {
         <div className="card-title">What people here call</div>
         {data.consensus.length ? (
           <ul className="calls-consensus-list">
-            {data.consensus.map((c) => <li key={c.stockId}><strong>{c.displayTicker}</strong>: <Tally {...c} /></li>)}
+            {data.consensus.map((c) => (
+              <li key={c.stockId}>
+                <span><strong>{c.displayTicker}</strong>: <Tally {...c} /></span>
+                <i aria-hidden="true"><b style={{ flexGrow: c.buy }} /><b className="is-sell" style={{ flexGrow: c.sell }} /></i>
+              </li>
+            ))}
           </ul>
         ) : <p className="calls-note">No open calls yet.</p>}
       </div>
