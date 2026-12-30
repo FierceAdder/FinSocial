@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
+const { LOUNGE_SLUG } = require('../utils/ensureTribeChannels');
 
 const email = z.string('Email is required').trim().email('Invalid email address').max(255);
 
@@ -143,5 +144,45 @@ exports.getMe = async (req, res) => {
   } catch (error) {
     logger.error('getMe error', { error: error.message, userId: req.user?.userId });
     res.status(500).json({ error: 'Failed to get user data' });
+  }
+};
+
+// Read from real rows, so a round, question or trade made before this feature counts.
+exports.getFirstSteps = async (req, res) => {
+  try {
+    const { userId } = req.user;
+    const first = { where: { userId }, select: { id: true } };
+    const [user, call, question, message, trade] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { firstStepsDismissedAt: true } }),
+      prisma.roundCall.findFirst(first),
+      prisma.forumQuestion.findFirst(first),
+      // FinBot's replies are stored under the asker's id, so they are left out.
+      prisma.chatMessage.findFirst({ where: { userId, isBot: false, channel: { slug: LOUNGE_SLUG } }, select: { id: true } }),
+      prisma.trade.findFirst(first),
+    ]);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({
+      playedRound: Boolean(call),
+      askedQuestion: Boolean(question || message),
+      placedTrade: Boolean(trade),
+      dismissed: Boolean(user.firstStepsDismissedAt),
+    });
+  } catch (error) {
+    logger.error('getFirstSteps error', { error: error.message, userId: req.user?.userId });
+    res.status(500).json({ error: 'Failed to get your first steps' });
+  }
+};
+
+exports.dismissFirstSteps = async (req, res) => {
+  try {
+    // Only an empty date is written, so asking twice keeps the first one.
+    await prisma.user.updateMany({
+      where: { id: req.user.userId, firstStepsDismissedAt: null },
+      data: { firstStepsDismissedAt: new Date() },
+    });
+    res.json({ dismissed: true });
+  } catch (error) {
+    logger.error('dismissFirstSteps error', { error: error.message, userId: req.user?.userId });
+    res.status(500).json({ error: 'Failed to hide your first steps' });
   }
 };

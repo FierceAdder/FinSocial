@@ -22,7 +22,12 @@ const Auth = () => {
   const [experienceLevel, setExperienceLevel] = useState('beginner');
   const [showPassword, setShowPassword] = useState(false);
 
-  if (isAuthenticated) return <Navigate to={APP_BASE} replace />;
+  const [arrivedSignedIn] = useState(isAuthenticated);
+  // Only a new account starts with a Blind Replay round.
+  const destination = tab === 'register' && !arrivedSignedIn ? `${APP_BASE}/replay` : APP_BASE;
+
+  // Signing in re-renders this page, so this redirect and navigate() below must agree.
+  if (isAuthenticated) return <Navigate to={destination} replace />;
 
   // Ties a field to its hint and to the server's error for it.
   const fieldProps = (name, hintId) => ({
@@ -49,7 +54,7 @@ const Auth = () => {
       const response = await apiClient.post(endpoint, payload, { skipAuthRedirect: true });
       const { token, user } = response.data;
       setAuth(user, token);
-      navigate(APP_BASE);
+      navigate(destination);
     } catch (err) {
       const msg = err.response?.data?.error || 'Something went wrong. Is the backend running?';
       setError({ message: msg, field: err.response?.data?.field });

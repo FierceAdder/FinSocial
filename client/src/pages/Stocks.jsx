@@ -4,7 +4,6 @@ import { Bell } from 'lucide-react';
 import apiClient from '../api/client';
 import useStore from '../store';
 import {
-  invalidatePortfolioCache,
   resolveCachedChart,
   getStockDetailCache,
   getStocksListCache,
@@ -16,80 +15,15 @@ import {
   setStocksListCache,
 } from '../utils/appCache';
 import MarketChart from '../components/MarketChart';
+import TradeModal from '../components/TradeModal';
 import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
 import SignalSummary from '../components/SignalSummary';
+import CallConsensus from '../components/CallConsensus';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { historyToChartData } from '../utils/chartHistory';
-
-const TradeModal = ({ stock, onClose, onTraded }) => {
-  const [side, setSide] = useState('BUY');
-  const [quantity, setQuantity] = useState(1);
-  const [reason, setReason] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleTrade = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      await apiClient.post('/trades/execute', {
-        stockId: stock.id,
-        side,
-        quantity: parseInt(quantity),
-        reason: reason || undefined,
-      });
-      onTraded(side, quantity);
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Trade failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const total = (stock.price * quantity).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
-        <h3 style={{ marginBottom: '16px' }}>Trade {stock.displayTicker}</h3>
-
-        {error && <div style={{ color: 'var(--red)', marginBottom: '12px', fontSize: '0.85rem' }}>{error}</div>}
-
-        <div className="trade-tabs">
-          <button className={`trade-tab ${side === 'BUY' ? 'active' : ''}`} data-side="BUY" onClick={() => setSide('BUY')}>BUY</button>
-          <button className={`trade-tab ${side === 'SELL' ? 'active' : ''}`} data-side="SELL" onClick={() => setSide('SELL')}>SELL</button>
-        </div>
-
-        <form onSubmit={handleTrade}>
-          <div className="form-group">
-            <label className="form-label">Quantity</label>
-            <input className="form-input" type="number" min="1" value={quantity}
-              onChange={(e) => setQuantity(e.target.value)} required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Reason (optional)</label>
-            <input className="form-input" type="text" placeholder="e.g. Breakout above 200DMA" maxLength={280}
-              value={reason} onChange={(e) => setReason(e.target.value)} />
-          </div>
-          <div className="trade-total">
-            <span>Total Value</span>
-            <strong className="mono">₹{total}</strong>
-          </div>
-          <button className="btn btn-primary" style={{ width: '100%', marginTop: '16px' }}
-            type="submit" disabled={loading}>
-            {loading ? 'Processing...' : `${side} ${quantity} shares`}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-};
 
 const Stocks = () => {
   const user = useStore((s) => s.user);
@@ -281,10 +215,6 @@ const Stocks = () => {
           <TradeModal
             stock={s}
             onClose={() => setShowTradeModal(false)}
-            onTraded={(side, qty) => {
-              invalidatePortfolioCache();
-              showToast(`✓ ${side} ${qty} shares of ${s.displayTicker}`);
-            }}
           />
         )}
         {showPriceAlertModal && (
@@ -372,6 +302,8 @@ const Stocks = () => {
             </div>
           )}
         </div>
+
+        <div style={{ marginTop: '16px' }}><CallConsensus key={s.id} stock={s} /></div>
 
         <div className="card" style={{ marginTop: '16px' }}>
           <div className="card-title">Community votes</div>

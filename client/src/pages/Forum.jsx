@@ -15,6 +15,7 @@ const Forum = () => {
   const [loading, setLoading] = useState(!isForumListFresh(user?.id));
   const [loadError, setLoadError] = useState(null);
   const [showAskForm, setShowAskForm] = useState(false);
+  const [askError, setAskError] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [newTags, setNewTags] = useState('');
@@ -39,6 +40,7 @@ const Forum = () => {
 
   const handleAskQuestion = async (e) => {
     e.preventDefault();
+    setAskError('');
     try {
       const res = await apiClient.post('/forum', {
         title: newTitle,
@@ -52,8 +54,8 @@ const Forum = () => {
       });
       setShowAskForm(false);
       setNewTitle(''); setNewBody(''); setNewTags('');
-    } catch {
-      alert('Failed to post question. Are you logged in?');
+    } catch (err) {
+      setAskError(err.response?.data?.error || 'Your question was not posted. Try again.');
     }
   };
 
@@ -113,6 +115,7 @@ const Forum = () => {
               <input className="form-input" type="text" placeholder="Banking, Fundamental, Options"
                 value={newTags} onChange={(e) => setNewTags(e.target.value)} />
             </div>
+            {askError && <p className="form-error" role="alert">{askError}</p>}
             <button className="btn btn-primary" type="submit">Post Question</button>
           </form>
         </div>
