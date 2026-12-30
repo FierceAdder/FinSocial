@@ -34,17 +34,30 @@ async function reactionsFor(eventIds, viewerUserId) {
   });
 }
 
+/** A cursor is "<time>_<id>"; null when it is not one. The year is limited to what the database takes. */
+function parseCursor(value) {
+  const [, time, id] = (typeof value === 'string' && !value.includes('\0')
+    && /^([12]\d{3}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)_([^_]+)$/.exec(value)) || [];
+  const at = new Date(time);
+  return Number.isNaN(at.getTime()) ? null : { at, id };
+}
+exports.parseCursor = parseCursor;
+
+async function followedTickers(userId) {
+  const follows = await prisma.tickerFollow.findMany({ where: { userId }, select: { stock: { select: { displayTicker: true } } } });
+  return follows.map((f) => f.stock.displayTicker);
+}
+exports.followedTickers = followedTickers;
+
 /** A page of events with what the viewer needs for each, in a fixed number of queries. */
-exports.withSocial = async (events, viewerUserId) => {
+exports.withSocial = async (events, viewerUserId, tickers) => {
   const ids = events.map((e) => e.id);
   const [reactionsOf, comments, follows] = await Promise.all([
     reactionsFor(ids, viewerUserId),
     prisma.feedComment.groupBy({ by: ['eventId'], where: { eventId: { in: ids } }, _count: { _all: true } }),
-    viewerUserId
-      ? prisma.tickerFollow.findMany({ where: { userId: viewerUserId }, select: { stock: { select: { displayTicker: true } } } })
-      : [],
+    tickers ?? (viewerUserId ? followedTickers(viewerUserId) : []),
   ]);
-  const followed = new Set(follows.map((f) => f.stock.displayTicker));
+  const followed = new Set(follows);
   return events.map((e) => ({
     ...sanitizeFeedEvent(e, viewerUserId),
     ...reactionsOf(e.id),
@@ -89,9 +102,9 @@ exports.getComments = handle('getComments', 'Failed to fetch comments', async (r
   const { after } = req.query;
   let afterWhere = {};
   if (after !== undefined) {
-    const [time, id] = typeof after === 'string' && !after.includes('\0') ? after.split('_') : [];
-    const at = new Date(time);
-    if (!id || Number.isNaN(at.getTime())) return res.status(400).json({ error: 'after is not valid' });
+    const cursor = parseCursor(after);
+    if (!cursor) return res.status(400).json({ error: 'after is not valid' });
+    const { at, id } = cursor;
     afterWhere = { OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gt: id } }] };
   }
   if (!await publicEvent(req, res)) return;
@@ -111,7 +124,7 @@ exports.getComments = handle('getComments', 'Failed to fetch comments', async (r
 exports.addComment = handle('addComment', 'Your comment could not be posted', async (req, res) => {
   const raw = req.body?.body;
   const body = typeof raw === 'string' ? raw.trim() : '';
-  if (!body || body.length > MAX_COMMENT_LENGTH || body.includes('\0')) {
+  if (!body || body.length > MAX_COMMENT_LENGTH || body.includes('\0') || !body.isWellFormed()) {
     return res.status(400).json({ error: `A comment must be 1 to ${MAX_COMMENT_LENGTH} characters of text` });
   }
   if (!await publicEvent(req, res)) return;
@@ -133,6 +146,9 @@ const setFollow = (follow) => handle('setFollow', 'Your follow could not be save
   if (follow) await prisma.tickerFollow.createMany({ data: [own], skipDuplicates: true });
   else await prisma.tickerFollow.deleteMany({ where: own });
   res.json({ ticker: req.params.ticker, following: follow });
+});
+exports.getFollows = handle('getFollows', 'Failed to fetch the stocks you follow', async (req, res) => {
+  res.json(await followedTickers(req.user.userId));
 });
 exports.follow = setFollow(true);
 exports.unfollow = setFollow(false);

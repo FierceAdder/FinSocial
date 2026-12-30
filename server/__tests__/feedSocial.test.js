@@ -8,6 +8,7 @@ jest.mock('@prisma/client', () => {
     if (want && typeof want === 'object' && !(want instanceof Date)) {
       if ('in' in want) return want.in.includes(row[key]);
       if ('gt' in want) return row[key] > want.gt;
+      if ('lt' in want) return row[key] < want.lt;
       return row[key] >= want.gte;
     }
     return want instanceof Date ? row[key]?.getTime() === want.getTime() : row[key] === want;
@@ -181,7 +182,7 @@ describe('comments', () => {
     expect(feed.body.find((e) => e.id === 'e1').commentCount).toBe(1);
   });
 
-  it.each([[''], ['   '], ['x'.repeat(501)], ['a\0b'], [5], [undefined]])('refuses the body %#', async (body) => {
+  it.each([[''], ['   '], ['x'.repeat(501)], ['a\0b'], ['a\ud800b'], [5], [undefined]])('refuses the body %#', async (body) => {
     expect((await call('post', '/e1/comments', bob, { body })).status).toBe(400);
     expect(db.feedComment || []).toHaveLength(0);
   });
@@ -250,6 +251,31 @@ describe('following a stock', () => {
     const count = ['feedEvent', 'feedReaction', 'feedComment', 'tickerFollow']
       .flatMap((t) => Object.values(prisma[t])).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
     expect(count).toBe(5);
+    jest.clearAllMocks();
+    await call('get', '?following=1', bob);
+    expect(prisma.tickerFollow.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists only the viewer\'s own followed tickers', async () => {
+    await call('put', '/follow/TCS', bob);
+    expect((await call('get', '/follow', bob)).body).toEqual(['TCS']);
+    expect((await call('get', '/follow', ann)).body).toEqual([]);
+    expect((await call('get', '/follow')).status).toBe(401);
+  });
+
+  it('pages back from a cursor, so newer posts do not repeat or hide older ones', async () => {
+    const at = new Date('2026-12-30T10:00:00.000Z');
+    db.feedEvent = Array.from({ length: 25 }, (_, i) => event(`p${String(i).padStart(2, '0')}`, { createdAt: at }));
+    const first = (await call('get', '')).body;
+    db.feedEvent.push(event('newer', { createdAt: new Date(at.getTime() + 1000) }));
+    const last = first.at(-1);
+    const older = (await call('get', `?before=${encodeURIComponent(`${last.createdAt}_${last.id}`)}`)).body;
+    expect([...first, ...older].map((e) => e.id)).toEqual(Array.from({ length: 25 }, (_, i) => `p${String(24 - i).padStart(2, '0')}`));
+  });
+
+  it.each(['x', '2026_a', '%2B275760-01-01T00:00:00.000Z_a', '9999-12-31T00:00:00.000Z_a', '2026-13-45T00:00:00.000Z_a'])('refuses the cursor %s', async (cursor) => {
+    expect((await call('get', `?before=${cursor}`)).status).toBe(400);
+    expect((await call('get', `/e1/comments?after=${cursor}`)).status).toBe(400);
   });
 });
 

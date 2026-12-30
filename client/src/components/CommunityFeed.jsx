@@ -7,8 +7,20 @@ import TradeModal from './TradeModal';
 
 const REACTIONS = [['agree', 'I agree'], ['curious', 'Tell me more'], ['cautious', 'Looks risky']];
 const MAX_COMMENT_LENGTH = 500;
+const PAGE = 20; // the server's page of posts
+const MAX_CATCH_UP = 10; // pages read back to reach the posts on screen
 
 const shares = (n) => `${n} ${n === 1 ? 'share' : 'shares'}`;
+const newestFirst = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id));
+const merge = (more, held) => {
+  const ids = new Set(more.map((p) => p.id));
+  return [...more, ...held.filter((p) => !ids.has(p.id))].sort(newestFirst);
+};
+const cursorOf = (post) => `${post.createdAt}_${post.id}`;
+function fetchPosts(following, before) {
+  const params = { ...(following && { following: 1 }), ...(before && { before }) };
+  return apiClient.get('/feed', Object.keys(params).length ? { params } : undefined).then((r) => r.data);
+}
 const serverError = (err, fallback) => err.response?.data?.error || fallback;
 
 function timeAgo(date) {
@@ -172,6 +184,7 @@ function FeedPost({ post, onPatch, onFollow, onCopy }) {
         {reason && <p className="feed-reason">&quot;{reason}&quot;</p>}
         <div className="feed-time">{timeAgo(post.createdAt)}</div>
 
+        <div className="feed-row">
         <div className="feed-actions" role="group" aria-label={`Your reaction to the ${ticker} trade`}>
           {REACTIONS.map(([type, label]) => (
             <button key={type} type="button" className="feed-btn" aria-pressed={post.myReaction === type} onClick={() => react(type)}>
@@ -182,13 +195,14 @@ function FeedPost({ post, onPatch, onFollow, onCopy }) {
           ))}
         </div>
         <div className="feed-actions">
-          <button type="button" className="feed-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <button type="button" className="feed-btn feed-quiet" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             Comments{post.commentCount > 0 && <span className="mono">{post.commentCount}</span>}
           </button>
-          <button type="button" className="feed-btn" onClick={follow}>
+          <button type="button" className="feed-btn feed-quiet" onClick={follow}>
             {post.following ? `Unfollow ${ticker}` : `Follow ${ticker}`}
           </button>
-          {!post.isOwn && <button type="button" className="feed-btn" onClick={copy}>Copy trade</button>}
+          {!post.isOwn && <button type="button" className="feed-btn feed-quiet" onClick={copy}>Copy trade</button>}
+        </div>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {open && <Comments postId={post.id} onCount={(by) => onPatch(post.id, (p) => ({ commentCount: (p.commentCount || 0) + by }))} />}
@@ -201,39 +215,56 @@ export default function CommunityFeed({ onTraded }) {
   const [following, setFollowing] = useState(false);
   const [posts, setPosts] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [waiting, setWaiting] = useState([]); // ids announced since the last load
+  const [waiting, setWaiting] = useState([]); // { id, ticker } announced and perhaps not yet shown
+  const [followed, setFollowed] = useState(() => new Set());
+  const [more, setMore] = useState(false); // there may be older posts
+  const [older, setOlder] = useState('idle'); // 'idle' | 'loading' | 'failed'
   const [trade, setTrade] = useState(null); // { stock, side }
-  const latest = useRef(0);
+  const latest = useRef(0); // only the newest load of the top of the feed is used
   const list = useRef(null);
+  const view = useRef(0); // changes when the list is replaced, so a late older page is dropped
+  const olderBusy = useRef(false);
 
-  const load = (onlyFollowed, keep = []) => {
+  const load = (onlyFollowed) => {
     const request = ++latest.current;
-    return apiClient.get('/feed', onlyFollowed ? { params: { following: 1 } } : undefined)
-      .then(({ data }) => {
+    return fetchPosts(onlyFollowed)
+      .then((data) => {
         if (request !== latest.current) return;
-        // Posts already on screen stay, so open comments are not lost.
-        const ids = new Set(data.map((p) => p.id));
-        setPosts([...data, ...keep.filter((p) => !ids.has(p.id))]
-          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))));
-        setWaiting([]);
+        setPosts(data);
+        setMore(data.length === PAGE);
         setFailed(false);
       })
       .catch(() => {
         if (request === latest.current) setFailed(true);
       });
   };
-  useEffect(() => { load(false); }, []);
+  useEffect(() => {
+    load(false);
+    apiClient.get('/feed/follow')
+      .then(({ data }) => setFollowed((prev) => new Set([...prev, ...data])))
+      .catch(() => {}); // the posts on screen still say which stocks are followed
+  }, []);
 
   // A new post is only announced: putting it in would move what somebody is reading.
+  // Every one is noted, and which to count is decided when drawing, so none is lost while loading.
   useSocket({
-    'feed:new': (event) => {
-      if (following && !posts?.some((p) => p.following && p.payload?.ticker === event.payload?.ticker)) return;
-      if (posts?.some((p) => p.id === event.id)) return;
-      setWaiting((prev) => (prev.includes(event.id) ? prev : [...prev, event.id]));
-    },
+    'feed:new': (event) => setWaiting((prev) => (
+      prev.some((w) => w.id === event.id) ? prev : [...prev, { id: event.id, ticker: event.payload?.ticker }]
+    )),
   });
 
+  const shown = new Set(posts?.map((p) => p.id));
+  const isFollowed = (ticker) => followed.has(ticker) || posts?.some((p) => p.following && p.payload?.ticker === ticker);
+  const fresh = posts ? waiting.filter((w) => !shown.has(w.id) && (!following || isFollowed(w.ticker))).length : 0;
+
+  const reset = () => {
+    view.current += 1;
+    olderBusy.current = false;
+    setOlder('idle');
+  };
+
   const choose = (onlyFollowed) => {
+    reset();
     setFollowing(onlyFollowed);
     setPosts(null);
     setWaiting([]);
@@ -241,25 +272,74 @@ export default function CommunityFeed({ onTraded }) {
     load(onlyFollowed);
   };
 
-  const showNew = () => {
-    load(following, posts || []);
+  // Reads back until it meets the posts on screen. Those stay, so open comments are not lost.
+  const showNew = async () => {
+    const request = ++latest.current;
+    const announced = new Set(waiting.map((w) => w.id));
+    const newest = posts.find((p) => !following || p.following)?.createdAt;
     list.current.scrollTop = 0;
     list.current.focus(); // this button is about to go
+    try {
+      let page = await fetchPosts(following);
+      let found = page;
+      const short = () => newest && page.length === PAGE && page[PAGE - 1].createdAt >= newest;
+      for (let read = 1; short() && read < MAX_CATCH_UP; read += 1) {
+        page = await fetchPosts(following, cursorOf(page[PAGE - 1]));
+        found = merge(page, found);
+      }
+      if (request !== latest.current) return;
+      if (short() || !newest) {
+        // Too far behind to join up: start from the top, and the rest is under "Show older posts".
+        reset();
+        setPosts(found);
+        setMore(page.length === PAGE);
+      } else {
+        setPosts((prev) => prev && merge(found, prev.filter((p) => !following || p.following)));
+      }
+      setWaiting((prev) => prev.filter((w) => !announced.has(w.id)));
+      setFailed(false);
+    } catch {
+      if (request === latest.current) setFailed(true);
+    }
   };
 
-  const patch = (id, change) => setPosts((prev) => prev.map((p) => (
+  const showOlder = async () => {
+    if (olderBusy.current) return;
+    olderBusy.current = true;
+    setOlder('loading');
+    const at = view.current;
+    try {
+      const page = await fetchPosts(following, cursorOf(posts[posts.length - 1]));
+      if (at !== view.current) return;
+      setPosts((prev) => prev && merge(page, prev));
+      setMore(page.length === PAGE);
+      if (page.length < PAGE) list.current.focus({ preventScroll: true }); // the button is about to go
+      setOlder('idle');
+    } catch {
+      if (at === view.current) setOlder('failed');
+    }
+    if (at === view.current) olderBusy.current = false;
+  };
+
+  // An answer can arrive after a tab change has emptied the list.
+  const patch = (id, change) => setPosts((prev) => prev && prev.map((p) => (
     p.id === id ? { ...p, ...(typeof change === 'function' ? change(p) : change) } : p
   )));
-  const setFollow = (ticker, value) => setPosts((prev) => prev.map((p) => (
-    p.payload?.ticker === ticker ? { ...p, following: value } : p
-  )));
+  const setFollow = (ticker, value) => {
+    setFollowed((prev) => {
+      const next = new Set(prev);
+      if (value) next.add(ticker); else next.delete(ticker);
+      return next;
+    });
+    setPosts((prev) => prev && prev.map((p) => (p.payload?.ticker === ticker ? { ...p, following: value } : p)));
+  };
 
   return (
     <section className="card dashboard-feed-card" aria-labelledby="community-feed-heading">
       <div className="feed-head">
         <h2 id="community-feed-heading" className="card-title">Community Feed</h2>
-        {waiting.length > 0 && (
-          <button type="button" className="feed-btn" onClick={showNew}>Show new posts ({waiting.length})</button>
+        {fresh > 0 && (
+          <button type="button" className="feed-btn" onClick={showNew}>Show new posts ({fresh})</button>
         )}
       </div>
       <div className="feed-tabs">
@@ -284,6 +364,14 @@ export default function CommunityFeed({ onTraded }) {
             <ul>
               {posts.map((p) => <FeedPost key={p.id} post={p} onPatch={patch} onFollow={setFollow} onCopy={setTrade} />)}
             </ul>
+            {more && (
+              <div className="feed-older">
+                {older === 'failed' && <p className="form-error" role="alert">We could not load older posts.</p>}
+                <button type="button" className="feed-btn" aria-disabled={older === 'loading' || undefined} onClick={showOlder}>
+                  {older === 'loading' ? 'Loading…' : 'Show older posts'}
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

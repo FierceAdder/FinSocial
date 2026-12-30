@@ -22,6 +22,7 @@ router.get('/news', feedController.getNews);
 router.get('/signals', feedController.getSignalsTop);
 router.get('/trending', social.getTrending);
 
+router.get('/follow', requireAuth, social.getFollows);
 router.put('/follow/:ticker', requireAuth, social.follow);
 router.delete('/follow/:ticker', requireAuth, social.unfollow);
 router.delete('/comments/:id', requireAuth, social.deleteComment);
