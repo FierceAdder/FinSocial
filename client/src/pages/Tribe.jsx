@@ -109,6 +109,8 @@ const Tribe = () => {
     setSendError(null);
 
     const msgCache = getTribeMessagesCache(currentChannel.id);
+    let left = false;
+    setMessages([]);
     if (isTribeMessagesFresh(currentChannel.id, user?.id) && msgCache?.messages) {
       setMessages(msgCache.messages);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
@@ -117,6 +119,7 @@ const Tribe = () => {
     apiClient
       .get(`/tribe/channels/${currentChannel.id}/messages`)
       .then((r) => {
+        if (left) return;
         setMessages(r.data);
         setTribeMessagesCache(currentChannel.id, r.data);
         setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
@@ -165,6 +168,7 @@ const Tribe = () => {
     socket.on('tribe:poll_update', onPollUpdate);
 
     return () => {
+      left = true;
       socket.emit('leave_room', currentChannel.id);
       socket.off('connect', joinRoom);
       socket.off('receive_message', handleMessage);
@@ -214,9 +218,11 @@ const Tribe = () => {
     setSending(true);
     setSendError(null);
 
+    const roomId = currentChannel.id;
     const send = async () => {
-      const error = await sendChatMessage(socket, currentChannel.id, content);
-      if (error) {
+      const error = await sendChatMessage(socket, roomId, content);
+      // Put the text back only if the reader is still in the room it was meant for.
+      if (error && channelIdRef.current === roomId) {
         setInput(content);
         setSendError(error);
       }
@@ -334,6 +340,23 @@ const Tribe = () => {
         </aside>
 
         <div className="tribe-chat">
+          <div className="tribe-room-picker">
+            <label htmlFor="tribeRoom">Room</label>
+            <select
+              id="tribeRoom"
+              className="form-input"
+              value={currentChannel?.id ?? ''}
+              disabled={channels.length === 0}
+              onChange={(e) => setCurrentChannel(channels.find((ch) => ch.id === e.target.value))}
+            >
+              {channels.length === 0 && (
+                <option value="">{channelsLoading ? 'Loading rooms…' : 'No rooms'}</option>
+              )}
+              {channels.map((ch) => (
+                <option key={ch.id} value={ch.id}>{ch.name}</option>
+              ))}
+            </select>
+          </div>
           <div className="tribe-chat-header">
             <span className="tribe-chat-channel-name">
               #{currentChannel?.name || (channelsLoading ? 'Loading…' : channelsError ? 'Unavailable' : 'Select a channel')}
@@ -449,7 +472,7 @@ const Tribe = () => {
               disabled={!currentChannel}
               readOnly={sending}
             />
-            <button className="tribe-send-btn" type="submit" disabled={!input.trim() || !currentChannel || sending}>
+            <button className="tribe-send-btn" type="submit" aria-label="Send message" disabled={!input.trim() || !currentChannel || sending}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>

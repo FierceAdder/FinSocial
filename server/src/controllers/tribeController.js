@@ -31,10 +31,10 @@ exports.getMessages = async (req, res) => {
         user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true, isVerified: true } },
         poll: true,
       },
-      orderBy: { timestamp: 'asc' },
+      orderBy: { timestamp: 'desc' },
       take: 200,
     });
-    res.json(messages);
+    res.json(messages.reverse());
   } catch (error) {
     logger.error('getMessages error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch messages' });
