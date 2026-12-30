@@ -78,8 +78,8 @@ export default function ReplayChart({ bars, outcomeBars, revealed }) {
         </div>
       </div>
       <figcaption>
-        Each candle is one day: hollow green ended higher than it began, solid red ended lower. Prices are
-        scaled so the last close is 100. The faint bars show how much was traded.
+        Each candle is one day: hollow green ended higher than it began, solid red ended lower.
+        <span className="replay-note"> Prices are scaled so the last close is 100. The faint bars show how much was traded.</span>
       </figcaption>
     </figure>
   );

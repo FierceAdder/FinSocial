@@ -52,6 +52,13 @@ describe('Auth Page', () => {
     expect(screen.getByPlaceholderText(/^ashmit$/i)).toBeTruthy();
   });
 
+  it('opens on Register for /auth?tab=register, the landing page sign-up link', () => {
+    window.history.pushState({}, '', '/auth?tab=register');
+    renderAuth();
+    expect(screen.getByPlaceholderText(/^ashmit$/i)).toBeTruthy();
+    window.history.pushState({}, '', '/');
+  });
+
   it('renders FinSocial branding', () => {
     renderAuth();
     expect(screen.getAllByText(/finsocial/i).length).toBeGreaterThan(0);

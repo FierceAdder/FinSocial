@@ -28,3 +28,9 @@ describe('Sidebar badge', () => {
     expect(screen.getByTitle('Verified Trader')).toBeTruthy();
   });
 });
+
+it('links to Blind Replay straight after Home', () => {
+  show({});
+  expect(screen.getAllByRole('link')[1]).toHaveTextContent('Blind Replay');
+  expect(screen.getAllByRole('link')[1].getAttribute('href')).toBe('/app/replay');
+});

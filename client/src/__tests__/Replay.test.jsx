@@ -139,6 +139,46 @@ describe('ReplayRound', () => {
     vi.unstubAllGlobals();
   });
 
+  it('ignores the second click of a double-click', () => {
+    const { onCall } = setup();
+    fireEvent.click(screen.getByRole('button', { name: /^Up/ }), { detail: 2 });
+    expect(onCall).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Up/ }), { detail: 1 });
+    expect(onCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds back pointer clicks, not the keyboard, just after a new round appears', () => {
+    vi.useFakeTimers();
+    const { onCall, rerender } = setup();
+    rerender(<ReplayRound round={{ ...round, id: 'r2' }} onCall={onCall} />);
+    const up = () => screen.getByRole('button', { name: /^Up/ });
+    fireEvent.click(up(), { detail: 1 });
+    expect(onCall).not.toHaveBeenCalled();
+    press('2');
+    fireEvent.click(up(), { detail: 0 }); // Enter or Space on the button
+    expect(onCall).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(500);
+    fireEvent.click(up(), { detail: 1 });
+    expect(onCall).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it('stops saying the name is hidden once revealed', () => {
+    setup({ reveal });
+    expect(screen.queryByText(/dates hidden/)).toBeNull();
+  });
+
+  it('turns the 1, 2, 3 shortcuts and their hint off', () => {
+    const { onCall } = setup({ shortcuts: false });
+    press('1');
+    expect(onCall).not.toHaveBeenCalled();
+    expect(screen.queryByText(/press 1, 2 or 3/)).toBeNull();
+    const up = screen.getByRole('button', { name: /^Up/ });
+    expect(up.getAttribute('aria-keyshortcuts')).toBeNull();
+    fireEvent.click(up);
+    expect(onCall).toHaveBeenCalledTimes(1);
+  });
+
   it('starts clean on the next round', () => {
     const { onCall, rerender } = setup();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'old' } });
