@@ -87,8 +87,10 @@ async function nextRound(userId, pendingId) {
 /** Everything a player may see before calling. */
 const publicRound = (round) => ({ id: round.id, horizon: HORIZON, bars: round.bars });
 
-async function crowdFor(roundId) {
-  const rows = await prisma.roundCall.groupBy({ by: ['direction'], where: { roundId }, _count: { _all: true } });
+/** Everyone's split, or with a channelId only the calls made from that room's card. */
+async function crowdFor(roundId, channelId) {
+  const where = { roundId, ...(channelId && { channelId }) };
+  const rows = await prisma.roundCall.groupBy({ by: ['direction'], where, _count: { _all: true } });
   const count = (direction) => rows.find((r) => r.direction === direction)?._count._all ?? 0;
   const [up, flat, down] = ['UP', 'FLAT', 'DOWN'].map(count);
   return { n: up + flat + down, up, flat, down };
@@ -148,4 +150,4 @@ function scoreCalls(calls) {
   };
 }
 
-module.exports = { isUsableWindow, createRound, nextRound, publicRound, reveal, scoreCalls };
+module.exports = { isUsableWindow, createRound, nextRound, publicRound, crowdFor, reveal, scoreCalls };

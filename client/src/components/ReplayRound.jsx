@@ -54,9 +54,10 @@ function Crowd({ crowd, outcome }) {
 }
 
 // Optional, all for a signed-in page: `savedReason` and `savedNote` describe a call saved earlier,
-// `onLoadAnswer` locks the calls and only fetches that answer, `shortcuts={false}` turns keys 1, 2, 3 off.
+// `onLoadAnswer` locks the calls and only fetches that answer, `shortcuts={false}` turns keys 1, 2, 3 off,
+// `keepFocus` stops the result taking focus and scrolling (a Tribe card being reopened).
 function Round({
-  round, onCall, reveal, onNext, busy, error, replaced, plate, savedReason, savedNote, onLoadAnswer, shortcuts = true,
+  round, onCall, reveal, onNext, busy, error, replaced, plate, savedReason, savedNote, onLoadAnswer, shortcuts = true, keepFocus,
 }) {
   const [choice, setChoice] = useState(null);
   const [reason, setReason] = useState('');
@@ -129,11 +130,11 @@ function Round({
 
   // Scroll only as far as needed to show the result and "Next chart", so the chart stays in view while its candles draw.
   useEffect(() => {
-    if (!revealed) return;
+    if (!revealed || keepFocus) return;
     headingRef.current.focus({ preventScroll: true });
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     headingRef.current.closest('.replay-reveal').scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
-  }, [revealed]);
+  }, [revealed, keepFocus]);
 
   return (
     <section className="replay" ref={sectionRef}>
