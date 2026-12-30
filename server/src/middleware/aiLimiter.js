@@ -1,10 +1,21 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit, MemoryStore } = require('express-rate-limit');
 
-// One shared counter for every route that spends AI quota. Mount after requireAuth.
+const MAX = 20;
+const MESSAGE = 'You have used all 20 AI requests for this hour. Please try again later.';
+const store = new MemoryStore();
+
+// One shared counter for everything that spends AI quota: HTTP routes (mount after requireAuth)
+// and FinBot in the rooms (call allow).
 // shortcut: counts are in memory, so per instance and reset on restart; use a Redis store if core-api scales out.
-module.exports = rateLimit({
+const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 20,
+  max: MAX,
+  store,
   keyGenerator: (req) => req.user.userId,
-  message: { error: 'You have used all 20 AI requests for this hour. Please try again later.' },
+  message: { error: MESSAGE },
 });
+
+aiLimiter.allow = async (userId) => (await store.increment(userId)).totalHits <= MAX;
+aiLimiter.MESSAGE = MESSAGE;
+
+module.exports = aiLimiter;

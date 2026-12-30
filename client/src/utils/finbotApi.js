@@ -1,12 +1,7 @@
-const DEFAULT_CONNECT_ERROR =
-  'FinBot could not reach the core API (POST /api/tribe/finbot). gen-ai /health only checks the AI service — you also need core-api running. Locally: set VITE_DEV_BACKEND=http://localhost:5000 (Express) or :9999 (docker compose nginx), then restart Vite.';
+const DEFAULT_CONNECT_ERROR = 'FinBot could not be reached. Check your connection and try again.';
 
 export function unexpectedFinbotResponse() {
-  return {
-    reply:
-      'The server responded but without a FinBot reply. Check core-api logs and that GEN_AI_SERVICE_URL points at your gen-ai service.',
-    source: 'error',
-  };
+  return { reply: 'FinBot could not answer. Please try again.', source: 'error' };
 }
 
 /**
@@ -59,19 +54,12 @@ export function finbotConnectError(err) {
   if (fromBody) return fromBody;
 
   if (err?.code === 'ECONNABORTED' || err?.message?.includes('timeout')) {
-    return {
-      reply:
-        'FinBot timed out. The AI service may be waking up (Render free tier) — try again in a few seconds.',
-      source: 'error',
-    };
+    return { reply: 'FinBot took too long to answer. Please try again in a few seconds.', source: 'error' };
   }
 
   if (!err?.response) {
     return { reply: DEFAULT_CONNECT_ERROR, source: 'error' };
   }
 
-  return {
-    reply: `FinBot request failed (HTTP ${err.response.status}). Try again or check API logs.`,
-    source: 'error',
-  };
+  return unexpectedFinbotResponse();
 }

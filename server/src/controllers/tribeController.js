@@ -2,9 +2,8 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { ensureTribeChannelsIfNeeded } = require('../utils/ensureTribeChannels');
 
-const { genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
-const { finbotKeywordFallback } = require('../utils/finbotFallback');
-const { isGenAiUnreachable, extractGenAiErrorReply } = require('../utils/genAiErrors');
+const { askFinbot, asBotMessage } = require('../services/finbotService');
+const { MAX_LENGTH } = require('../utils/chatMessage');
 
 exports.getChannels = async (req, res) => {
   try {
@@ -34,7 +33,7 @@ exports.getMessages = async (req, res) => {
       orderBy: { timestamp: 'desc' },
       take: 200,
     });
-    res.json(messages.reverse());
+    res.json(messages.reverse().map((m) => (m.isBot ? asBotMessage(m) : m)));
   } catch (error) {
     logger.error('getMessages error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch messages' });
@@ -138,58 +137,14 @@ exports.getPolls = async (req, res) => {
 };
 
 exports.finbotReply = async (req, res) => {
-  const { message, history } = req.body;
+  const { message, history } = req.body || {};
   const trimmed = typeof message === 'string' ? message.trim() : '';
-  if (!trimmed) {
-    return res.status(400).json({ error: 'Message is required', reply: 'Please enter a message to send to FinBot.' });
+  if (!trimmed) return res.status(400).json({ error: 'Please enter a message for FinBot.' });
+  if (trimmed.length > MAX_LENGTH) {
+    return res.status(400).json({ error: `Please keep your message to ${MAX_LENGTH} characters or fewer.` });
   }
 
-  const genAiUrl = genAiBaseUrl();
-  const chatUrl = `${genAiUrl}/chat`;
-
-  try {
-    const response = await internalPost(
-      chatUrl,
-      { message: trimmed, history: Array.isArray(history) ? history : [] },
-      { timeout: 45000 },
-    );
-    const data = response.data;
-    if (data && typeof data.reply === 'string' && data.reply.trim()) {
-      return res.json({
-        reply: data.reply,
-        source: data.source || 'gemini',
-      });
-    }
-    logger.warn('finbotReply unexpected upstream payload', { keys: data ? Object.keys(data) : null });
-    return res.json({
-      reply: finbotKeywordFallback(trimmed),
-      source: 'fallback',
-    });
-  } catch (error) {
-    const data = error.response?.data;
-    logger.error('finbotReply error', {
-      message: error.message,
-      code: error.code,
-      status: error.response?.status,
-      upstream: typeof data === 'string' ? data.slice(0, 300) : data,
-      genAiUrl: chatUrl,
-      genAiConfigured: Boolean(process.env.GEN_AI_SERVICE_URL),
-    });
-
-    if (isGenAiUnreachable(error)) {
-      const offlineHint = !process.env.GEN_AI_SERVICE_URL
-        ? ' On Render, set GEN_AI_SERVICE_URL on core-api to your public gen-ai URL. Locally, run gen-ai on port 5002 or set GEN_AI_SERVICE_URL.'
-        : '';
-      return res.json({
-        reply: finbotKeywordFallback(trimmed) + offlineHint,
-        source: 'fallback',
-      });
-    }
-
-    const reply = extractGenAiErrorReply(
-      error,
-      'FinBot AI error. Check gen-ai /health (llm_ready, gemini_key_configured) and GEMINI_API_KEY on the gen-ai service.',
-    );
-    return res.json({ reply, source: 'error' });
-  }
+  const { reply, source, error } = await askFinbot({ message: trimmed, history });
+  if (!reply) return res.status(503).json({ error });
+  res.json({ reply, source });
 };

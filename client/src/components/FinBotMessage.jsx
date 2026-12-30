@@ -11,7 +11,8 @@ export default function FinBotMessage({ role, content }) {
   return (
     <div className="chatbot-msg bot">
       <div className="chatbot-markdown">
-        <ReactMarkdown>{markdown}</ReactMarkdown>
+        {/* No raw HTML, and react-markdown drops script links. No images: loading one tells its host who is reading. */}
+        <ReactMarkdown disallowedElements={['img']}>{markdown}</ReactMarkdown>
       </div>
     </div>
   );

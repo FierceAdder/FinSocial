@@ -3,7 +3,6 @@ Gemini generation with ordered model fallback (primary → fallbacks).
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 from typing import Any, Optional
@@ -14,14 +13,6 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview")
 GEMINI_MODEL_FALLBACKS_RAW = os.environ.get(
     "GEMINI_MODEL_FALLBACKS", "gemini-3.1-flash-lite"
 )
-
-try:
-    from google.genai import types as genai_types
-
-    GEMINI_GEN_CONFIG = genai_types.GenerateContentConfig(temperature=0.4)
-except Exception:
-    GEMINI_GEN_CONFIG = None
-
 
 def parse_fallback_models(raw: str) -> list[str]:
     return [p.strip() for p in (raw or "").split(",") if p.strip()]
@@ -47,11 +38,11 @@ def source_for_model(model_used: str, chain: list[str] | None = None) -> str:
     return "gemini-fallback"
 
 
-def _generate_kwargs(contents: str, model: str) -> dict[str, Any]:
-    kw: dict[str, Any] = {"model": model, "contents": contents}
-    if GEMINI_GEN_CONFIG is not None:
-        kw["config"] = GEMINI_GEN_CONFIG
-    return kw
+def _generate_kwargs(contents, model: str, system: Optional[str]) -> dict[str, Any]:
+    config: dict[str, Any] = {"temperature": 0.4}
+    if system:
+        config["system_instruction"] = system
+    return {"model": model, "contents": contents, "config": config}
 
 
 def response_text(response) -> str:
@@ -108,7 +99,7 @@ def is_retryable(err: Exception) -> bool:
     return True
 
 
-def generate_text(client, prompt: str) -> tuple[Optional[str], Optional[str]]:
+def generate_text(client, contents, system: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
     """
     Try each model in chain. Returns (text, model_id) or (None, None).
     """
@@ -118,7 +109,7 @@ def generate_text(client, prompt: str) -> tuple[Optional[str], Optional[str]]:
     chain = gemini_model_chain()
     for model in chain:
         try:
-            resp = client.models.generate_content(**_generate_kwargs(prompt, model))
+            resp = client.models.generate_content(**_generate_kwargs(contents, model, system))
             text = response_text(resp)
             if text:
                 logger.info("Gemini success model=%s", model)
@@ -135,53 +126,6 @@ def generate_text(client, prompt: str) -> tuple[Optional[str], Optional[str]]:
             )
 
     return None, None
-
-
-def generate_stream_sse_lines(client, prompt: str) -> tuple[list[str], Optional[str]]:
-    """
-    Build SSE lines (data: ... + [DONE]) using stream or sync fallback per model.
-    Returns (lines, model_id).
-    """
-    if not client:
-        return [], None
-
-    chain = gemini_model_chain()
-    for model in chain:
-        try:
-            parts: list[str] = []
-            stream_fn = getattr(client.models, "generate_content_stream", None)
-            if stream_fn:
-                for chunk in stream_fn(**_generate_kwargs(prompt, model)):
-                    piece = response_text(chunk)
-                    if piece:
-                        parts.append(f"data: {json.dumps({'delta': piece})}\n\n")
-            if parts:
-                parts.append("data: [DONE]\n\n")
-                logger.info("Gemini stream success model=%s", model)
-                return parts, model
-
-            resp = client.models.generate_content(**_generate_kwargs(prompt, model))
-            body = response_text(resp)
-            if body:
-                parts = [
-                    f"data: {json.dumps({'delta': body})}\n\n",
-                    "data: [DONE]\n\n",
-                ]
-                logger.info("Gemini stream-via-sync success model=%s", model)
-                return parts, model
-
-            logger.warning("Gemini stream empty model=%s; trying next", model)
-        except Exception as e:
-            if not is_retryable(e):
-                logger.error("Gemini stream non-retryable model=%s: %s", model, e)
-                raise
-            logger.warning(
-                "Gemini stream failed model=%s reason=%s; trying next",
-                model,
-                e,
-            )
-
-    return [], None
 
 
 def gemini_result_payload(text: str, model: str, reply_key: str = "reply") -> dict[str, Any]:

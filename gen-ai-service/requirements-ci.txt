@@ -1,4 +1,4 @@
-# Smaller than full requirements.txt (no sentence-transformers/langchain stack) — enough to import app and run pytest
+# requirements.txt plus pytest
 fastapi==0.111.0
 uvicorn==0.29.0
 pydantic==2.7.1

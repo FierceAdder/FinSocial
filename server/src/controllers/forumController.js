@@ -217,9 +217,10 @@ exports.aiSuggest = async (req, res) => {
     if (!question) return res.status(404).json({ error: 'Question not found' });
 
     const response = await internalPost(`${GEN_AI_URL}/suggest-answer`, {
-      questionTitle: question.title,
-      questionBody: question.body,
-      tags: question.tags,
+      // The AI service refuses more than 2000 characters.
+      questionTitle: question.title.slice(0, 300),
+      questionBody: question.body.slice(0, 1700),
+      tags: question.tags.slice(0, 10),
     }, { timeout: 30000 });
 
     res.json({ suggestion: response.data.suggestion });

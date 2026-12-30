@@ -6,7 +6,6 @@ from unittest.mock import MagicMock
 import pytest
 
 os.environ.setdefault("GEMINI_API_KEY", "")
-os.environ.setdefault("DATABASE_URL", "")
 
 
 @pytest.fixture
