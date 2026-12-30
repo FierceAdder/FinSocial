@@ -15,7 +15,7 @@ const show = (extra) => {
 };
 
 describe('Sidebar badge', () => {
-  it('does not call an advanced but user without the badge a mentor', () => {
+  it('does not call an advanced user without the badge a mentor', () => {
     show({ isVerified: false });
     expect(screen.queryByText('Mentor')).toBeNull();
     expect(screen.getByText('Advanced')).toBeTruthy();
@@ -23,6 +23,8 @@ describe('Sidebar badge', () => {
 
   it('shows the badge to a mentor', () => {
     show({ isVerified: true });
-    expect(screen.getByText('Mentor').title).toMatch(/Blind Replay calls/);
+    const badge = screen.getByRole('button', { name: 'Mentor' });
+    const tip = document.getElementById(badge.getAttribute('popovertarget'));
+    expect(tip.textContent).toMatch(/more than chance would usually explain.*Blind Replay calls/);
   });
 });

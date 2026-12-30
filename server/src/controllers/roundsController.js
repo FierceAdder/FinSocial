@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../utils/prisma');
-const { nextRound, publicRound, reveal, scoreCalls } = require('../services/roundService');
+const { nextRound, publicRound, reveal } = require('../services/roundService');
+const { scoreFor } = require('../services/standings');
 
 const idSchema = z.uuid();
 const callSchema = z.object({
@@ -63,9 +64,5 @@ exports.call = async (req, res) => {
 };
 
 exports.me = async (req, res) => {
-  const calls = await prisma.roundCall.findMany({
-    where: { userId: req.user.userId },
-    select: { correct: true, round: { select: { outcome: true } } },
-  });
-  res.json(scoreCalls(calls.map((c) => ({ correct: c.correct, outcome: c.round.outcome }))));
+  res.json(await scoreFor(req.user.userId));
 };
