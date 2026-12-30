@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../utils/prisma');
-const { nextRound, publicRound, reveal, scoreCalls } = require('../services/roundService');
+const { nextRound, publicRound, reveal } = require('../services/roundService');
+const { scoreFor } = require('../services/standings');
 
 const idSchema = z.uuid();
 const callSchema = z.object({
@@ -8,7 +9,7 @@ const callSchema = z.object({
   reason: z.string({ error: 'reason must be text' })
     .trim()
     .max(280, 'reason must be 280 characters or fewer')
-    .refine((r) => !r.includes('\0'), 'reason has a character that cannot be saved')
+    .refine((r) => !r.includes('\0') && r.isWellFormed(), 'reason has a character that cannot be saved')
     .nullish()
     .transform((r) => r || null),
 });
@@ -45,6 +46,8 @@ exports.get = async (req, res) => {
 exports.call = async (req, res) => {
   const parsed = callSchema.safeParse(req.body || {});
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const user = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { id: true } });
+  if (!user) return res.status(401).json({ error: 'Unauthorized: Invalid token' });
   const round = await findRound(req.params.id);
   if (!round) return notFound(res);
 
@@ -63,9 +66,5 @@ exports.call = async (req, res) => {
 };
 
 exports.me = async (req, res) => {
-  const calls = await prisma.roundCall.findMany({
-    where: { userId: req.user.userId },
-    select: { correct: true, round: { select: { outcome: true } } },
-  });
-  res.json(scoreCalls(calls.map((c) => ({ correct: c.correct, outcome: c.round.outcome }))));
+  res.json(await scoreFor(req.user.userId));
 };

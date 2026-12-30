@@ -8,6 +8,7 @@ import {
   setForumDetailCache,
 } from '../utils/appCache';
 import { APP_BASE } from '../constants/routes';
+import MentorBadge from '../components/MentorBadge';
 
 const ForumDetail = () => {
   const { id } = useParams();
@@ -156,7 +157,7 @@ const ForumDetail = () => {
                   <div className="answer-user">
                     <div className="answer-av">{a.user?.firstName?.[0]}</div>
                     <span>{a.user?.username || a.user?.firstName}</span>
-                    {a.user?.isVerified && <span className="verified-badge">✓</span>}
+                    {a.user?.isVerified && <MentorBadge />}
                   </div>
                   <div className="answer-time">{timeAgo(a.createdAt)}</div>
                 </div>

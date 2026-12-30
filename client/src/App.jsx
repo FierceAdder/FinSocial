@@ -1,12 +1,12 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useStore from './store';
-import { disconnectSocket } from './hooks/useSocket';
+import { disconnectSocket } from './hooks/socketState';
 import LoadBoundary from './components/LoadBoundary';
-import apiClient from './api/client';
+// Not lazy: it is what a first visit sees, and a second round trip costs that visit its fast paint.
+import Landing from './pages/Landing';
 import { APP_BASE } from './constants/routes';
 
-const Landing = lazy(() => import('./pages/Landing'));
 const Auth = lazy(() => import('./pages/Auth'));
 const Layout = lazy(() => import('./components/Layout'));
 const Home = lazy(() => import('./pages/Home'));
@@ -16,6 +16,7 @@ const Forum = lazy(() => import('./pages/Forum'));
 const ForumDetail = lazy(() => import('./pages/ForumDetail'));
 const Tribe = lazy(() => import('./pages/Tribe'));
 const Hindsight = lazy(() => import('./pages/Hindsight'));
+const Replay = lazy(() => import('./pages/Replay'));
 const Profile = lazy(() => import('./pages/Profile'));
 
 const ProtectedRoute = ({ children }) => {
@@ -34,9 +35,19 @@ function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      apiClient.get('/notifications/unread-count')
-        .then((r) => setUnreadCount(r.data.count || 0))
-        .catch(() => {});
+      const { token, setUser } = useStore.getState();
+      import('./api/client').then(({ default: api }) => {
+        api.get('/notifications/unread-count')
+          .then((r) => setUnreadCount(r.data.count || 0))
+          .catch(() => {});
+        // The stored user goes stale (the Mentor badge changes), so read it again. The token stays.
+        api.get('/auth/me')
+          .then((r) => {
+            const { user, token: now } = useStore.getState();
+            if (now === token && r.data?.id) setUser({ ...user, ...r.data });
+          })
+          .catch(() => {});
+      }).catch(() => {});
     } else {
       disconnectSocket();
     }
@@ -59,6 +70,7 @@ function App() {
               )}
             >
               <Route index element={<Home />} />
+              <Route path="replay" element={<Replay />} />
               <Route path="stocks" element={<Stocks />} />
               <Route path="portfolio" element={<Portfolio />} />
               <Route path="forum" element={<Forum />} />

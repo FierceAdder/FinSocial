@@ -20,7 +20,8 @@ const setupJobs = async () => {
   // The signal refresh is queued after a successful sync.
   feedQueue.add({ type: 'sync_market' }, daily('0 1 * * *'));
 
-  // Refresh leaderboard every 1 hour
+  // Leaderboard and Mentor badges: at startup (not awaited by the server) and every hour
+  leaderboardQueue.add({}, { jobId: 'standings-startup', removeOnComplete: true, removeOnFail: true });
   leaderboardQueue.add({}, { repeat: { cron: '0 * * * *' } });
 
   // News for the market date: once a day + once shortly after startup
