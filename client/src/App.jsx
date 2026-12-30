@@ -16,6 +16,7 @@ const Forum = lazy(() => import('./pages/Forum'));
 const ForumDetail = lazy(() => import('./pages/ForumDetail'));
 const Tribe = lazy(() => import('./pages/Tribe'));
 const Hindsight = lazy(() => import('./pages/Hindsight'));
+const Signals = lazy(() => import('./pages/Signals'));
 const Profile = lazy(() => import('./pages/Profile'));
 
 const ProtectedRoute = ({ children }) => {
@@ -65,6 +66,7 @@ function App() {
               <Route path="forum/:id" element={<ForumDetail />} />
               <Route path="tribe" element={<Tribe />} />
               <Route path="hindsight" element={<Hindsight />} />
+              <Route path="signals" element={<Signals />} />
               <Route path="time-machine" element={<Navigate to="hindsight" replace />} />
               <Route path="profile/:userId" element={<Profile />} />
             </Route>

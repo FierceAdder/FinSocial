@@ -19,6 +19,7 @@ import MarketChart from '../components/MarketChart';
 import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
 import SignalSummary from '../components/SignalSummary';
+import CallConsensus from '../components/CallConsensus';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
@@ -372,6 +373,8 @@ const Stocks = () => {
             </div>
           )}
         </div>
+
+        <div style={{ marginTop: '16px' }}><CallConsensus key={s.id} stock={s} /></div>
 
         <div className="card" style={{ marginTop: '16px' }}>
           <div className="card-title">Community votes</div>
