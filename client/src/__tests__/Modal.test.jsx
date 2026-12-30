@@ -3,6 +3,7 @@ import { StrictMode, useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Modal from '../components/Modal';
+import Term from '../components/Term';
 
 function Harness({ onClose = () => {} }) {
   const [open, setOpen] = useState(false);
@@ -48,5 +49,43 @@ describe('Modal', () => {
     fireEvent.pointerDown(dialog);
     fireEvent.click(dialog);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lets Escape close only an open Term, not the modal', () => {
+    const onClose = vi.fn();
+    render(<Modal title="Trade" onClose={onClose}><Term id="rsi">RSI</Term></Modal>);
+    const term = screen.getByRole('button', { name: 'RSI' });
+    fireEvent.click(term);
+    // A prevented keydown is what stops the browser sending the dialog its cancel.
+    expect(fireEvent.keyDown(term, { key: 'Escape' })).toBe(false);
+    expect(term).toHaveAttribute('aria-expanded', 'false');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(term, { key: 'Escape' })).toBe(true);
+  });
+
+  it('uses the latest onClose after a rerender', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<Modal title="Trade" onClose={first}>Body</Modal>);
+    rerender(<Modal title="Trade" onClose={second}>Body</Modal>);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns focus when the parent unmounts it while open', () => {
+    const page = (open) => (
+      <>
+        <button type="button">Opener</button>
+        {open && <Modal title="Trade" onClose={() => {}}>Body</Modal>}
+      </>
+    );
+    const { rerender } = render(page(false));
+    screen.getByRole('button', { name: 'Opener' }).focus();
+    rerender(page(true));
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    rerender(page(false));
+    expect(screen.getByRole('button', { name: 'Opener' })).toHaveFocus();
   });
 });

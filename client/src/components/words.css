@@ -3,6 +3,10 @@
 .modal-dialog::backdrop{background:transparent}
 /* :where so .profile-follow-modal and friends keep their own max-height */
 :where(.modal-dialog > .modal-card){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+/* Zero-height sticky row: Close stays in view while a tall card scrolls, and sits where it always did.
+   Sticky measures from inside the card's 28px padding, hence -16px for 12px from the edge. */
+.modal-close-row{position:sticky;top:0;height:0;z-index:1}
+.modal-close-row > .modal-close{top:-16px;right:-16px;background:var(--bg);border-radius:var(--radius)}
 .modal-title{margin-bottom:16px;padding-right:32px}
 html:has(.modal-dialog[open]) :is(body,.main){overflow:hidden}
 

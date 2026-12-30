@@ -78,6 +78,15 @@ describe('Term', () => {
     expect(button('RSI')).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('stays open after a tap, where the touch also fires pointerEnter', () => {
+    vi.useFakeTimers();
+    two();
+    fireEvent.pointerEnter(button('RSI').parentElement, { pointerType: 'touch' });
+    fireEvent.click(button('RSI'));
+    act(() => vi.advanceTimersByTime(300));
+    expect(button('RSI')).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('does not pass its click to a clickable parent', () => {
     const row = vi.fn();
     render(<div onClick={row}><Term id="rsi">RSI</Term></div>);

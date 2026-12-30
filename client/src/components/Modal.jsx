@@ -30,7 +30,7 @@ export default function Modal({ title, onClose, className = '', children }) {
         e.preventDefault();
         onClose();
       }}
-      // Chrome can close a dialog despite preventDefault (Escape twice), so follow it.
+      // The parent must unmount the Modal in onClose: Chrome can force it closed on a second Escape.
       onClose={(e) => {
         if (e.target === e.currentTarget && !e.currentTarget.open) onClose();
       }}
@@ -40,9 +40,11 @@ export default function Modal({ title, onClose, className = '', children }) {
       }}
     >
       <div className={`modal-card ${className}`}>
-        <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label="Close">
-          <X size={16} aria-hidden />
-        </button>
+        <div className="modal-close-row">
+          <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} aria-hidden />
+          </button>
+        </div>
         <h3 id={titleId} className="modal-title">{title}</h3>
         {children}
       </div>
