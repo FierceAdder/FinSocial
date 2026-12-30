@@ -4,14 +4,14 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { refreshAllSignals } = require('../services/signalRefresher');
 const { computeWinRatioFromTrades } = require('../utils/winRate');
+const { holdingPrice } = require('../utils/userStats');
+const { syncMarket } = require('../services/marketSync');
+const { marketDate, dayString } = require('../utils/marketClock');
 
 const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 const GEN_AI_URL = genAiBaseUrl();
 const { fetchAndStoreNews } = require('../services/newsFetcher');
-const { refreshQuotesBatch } = require('../services/quoteService');
-const { getApiKey, fetchDailySeries } = require('../providers/alphavantage');
-const { upsertDailyHistory } = require('../utils/stockHistoryUpsert');
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 
 const startWorkers = () => {
@@ -21,7 +21,9 @@ const startWorkers = () => {
   signalQueue.process(async () => {
     logger.info('[Worker] Refreshing ML signals...');
     try {
-      return await refreshAllSignals();
+      const result = await refreshAllSignals();
+      if (result.count && !result.updated) throw new Error('No signal could be refreshed');
+      return result;
     } catch (error) {
       logger.error('[Worker] Signal refresh error', { error: error.message });
       throw error;
@@ -54,7 +56,7 @@ const startWorkers = () => {
 
         for (const user of users) {
           const portfolioValue = user.holdings.reduce(
-            (sum, h) => sum + h.totalQuantity * h.stock.price, 0
+            (sum, h) => sum + h.totalQuantity * holdingPrice(h), 0
           ) + user.virtualBalance;
 
           const periodTrades = user.trades.filter((t) => new Date(t.timestamp) >= cutoff);
@@ -64,7 +66,7 @@ const startWorkers = () => {
             (sum, h) => sum + h.totalQuantity * h.averageCost, 0
           );
           const unrealizedPnl = user.holdings.reduce(
-            (sum, h) => sum + (h.stock.price - h.averageCost) * h.totalQuantity, 0
+            (sum, h) => sum + (holdingPrice(h) - h.averageCost) * h.totalQuantity, 0
           );
           const returnsPct = invested > 0 ? (unrealizedPnl / invested) * 100 : 0;
 
@@ -105,13 +107,14 @@ const startWorkers = () => {
       return await processDailyPick();
     }
 
-    if (jobType === 'refresh_quotes') {
-      logger.info('[Worker] Refreshing stock quotes (batch)...');
-      return refreshQuotesBatch(3);
-    }
-
-    if (jobType === 'refresh_daily_history') {
-      return processDailyHistoryRefresh(job.data?.ticker);
+    if (jobType === 'sync_market') {
+      const result = await syncMarket();
+      if (result.priced) {
+        // One signal refresh per market date; a failed one is removed, so the next sync retries it.
+        signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })
+          .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
+      }
+      return result;
     }
 
     if (jobType !== 'fetch_news') {
@@ -176,34 +179,6 @@ const startWorkers = () => {
     }
   });
 };
-
-let dailyHistoryIndex = 0;
-
-async function processDailyHistoryRefresh(forcedTicker) {
-  if (!getApiKey()) {
-    return { skipped: true, reason: 'no_alphavantage_key' };
-  }
-
-  const stocks = await prisma.stock.findMany({
-    orderBy: { ticker: 'asc' },
-    select: { id: true, ticker: true },
-  });
-  if (!stocks.length) return { success: false, reason: 'no_stocks' };
-
-  const stock = forcedTicker
-    ? stocks.find((s) => s.ticker === forcedTicker) || stocks[0]
-    : stocks[dailyHistoryIndex % stocks.length];
-  dailyHistoryIndex = (dailyHistoryIndex + 1) % stocks.length;
-
-  const bars = await fetchDailySeries(stock.ticker, 'compact');
-  if (!bars?.length) {
-    return { success: false, ticker: stock.ticker, reason: 'no_data' };
-  }
-
-  const upserted = await upsertDailyHistory(stock.id, bars.slice(-30));
-  logger.info('[Worker] Daily history refreshed', { ticker: stock.ticker, upserted });
-  return { success: true, ticker: stock.ticker, upserted };
-}
 
 async function processDailyPick() {
   logger.info('[Worker] Generating daily AI stock pick...');

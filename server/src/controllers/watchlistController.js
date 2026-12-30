@@ -10,7 +10,7 @@ exports.getWatchlist = async (req, res) => {
       },
       orderBy: { createdAt: 'desc' }
     });
-    res.json(items.map((i) => i.stock));
+    res.json(items.map((i) => i.stock).filter((s) => s.price > 0));
   } catch (error) {
     logger.error('getWatchlist error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch watchlist' });

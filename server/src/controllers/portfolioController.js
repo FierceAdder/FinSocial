@@ -1,4 +1,5 @@
 const prisma = require('../utils/prisma');
+const { holdingPrice } = require('../utils/userStats');
 const logger = require('../utils/logger');
 
 const { mlBaseUrl, internalPost } = require('../utils/serviceUrls');
@@ -26,9 +27,10 @@ exports.getPortfolio = async (req, res) => {
     const enriched = holdings
       .filter((h) => h.stock)
       .map((h) => {
-        const pnl = (h.stock.price - h.averageCost) * h.totalQuantity;
+        const price = holdingPrice(h);
+        const pnl = (price - h.averageCost) * h.totalQuantity;
         const pnlPct = h.averageCost > 0
-          ? ((h.stock.price - h.averageCost) / h.averageCost) * 100
+          ? ((price - h.averageCost) / h.averageCost) * 100
           : 0;
         return {
           id: h.id,
@@ -38,8 +40,8 @@ exports.getPortfolio = async (req, res) => {
           sector: h.stock.sector,
           qty: h.totalQuantity,
           avg: h.averageCost,
-          ltp: h.stock.price,
-          currentValue: h.totalQuantity * h.stock.price,
+          ltp: price,
+          currentValue: h.totalQuantity * price,
           pnl,
           pnlPct,
           stockId: h.stockId,
@@ -75,10 +77,10 @@ exports.optimizePortfolio = async (req, res) => {
       return res.json({ optimizedPortfolio: [], mode: 'no_holdings' });
     }
 
-    const totalValue = holdings.reduce((sum, h) => sum + h.totalQuantity * h.stock.price, 0);
+    const totalValue = holdings.reduce((sum, h) => sum + h.totalQuantity * holdingPrice(h), 0);
     const holdingsForML = holdings.map((h) => ({
       ticker: h.stock.ticker,
-      currentAlloc: totalValue > 0 ? (h.totalQuantity * h.stock.price / totalValue) * 100 : 0,
+      currentAlloc: totalValue > 0 ? (h.totalQuantity * holdingPrice(h) / totalValue) * 100 : 0,
     }));
 
     const mlResponse = await internalPost(

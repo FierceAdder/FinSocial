@@ -6,7 +6,6 @@ import { useSocket } from '../hooks/useSocket';
 import MarketChart from '../components/MarketChart';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
-import useChartLivePoll from '../hooks/useChartLivePoll';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
@@ -60,12 +59,6 @@ const Home = () => {
   const [chartBaseHistory, setChartBaseHistory] = useState(
     cachedInit?.chartBaseHistory?.length ? cachedInit.chartBaseHistory : (initChartCached?.base ?? []),
   );
-  const [chartInterval, setChartInterval] = useState(
-    cachedInit?.chartInterval || initChartCached?.interval || '1d',
-  );
-  const [chart1dHistory, setChart1dHistory] = useState(
-    cachedInit?.chart1dHistory?.length ? cachedInit.chart1dHistory : (initChartCached?.intraday ?? []),
-  );
   const [newsArticles, setNewsArticles] = useState(cachedInit?.newsArticles ?? []);
   const [newsLoading, setNewsLoading] = useState(!(cachedInit?.newsArticles?.length > 0));
   const [newsError, setNewsError] = useState(null);
@@ -89,7 +82,7 @@ const Home = () => {
   }, []);
   const chartHeight = windowWidth < 600 ? 220 : 300;
   const signalsSocketDebounceRef = useRef(null);
-  const chartFetchRef = useRef({ base: null, intraday: null });
+  const chartFetchRef = useRef({ base: null });
 
   const persistDashboard = useCallback((partial) => {
     setDashboardCache({ userId: user?.id ?? null, ...partial });
@@ -101,8 +94,6 @@ const Home = () => {
     const cached = resolveCachedChart(ticker);
     if (cached?.base?.length) {
       setChartBaseHistory(cached.base);
-      setChart1dHistory(cached.intraday ?? []);
-      setChartInterval(cached.interval || '1d');
       setChartLoading(false);
     }
   };
@@ -246,23 +237,12 @@ const Home = () => {
     if (chartFetchRef.current.base === ticker) return Promise.resolve();
     chartFetchRef.current.base = ticker;
     return apiClient
-      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range, skipQuote: '1' } })
+      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range } })
       .then((r) => {
         const history = r.data.history || [];
-        const interval = r.data.historyInterval || '1d';
         setChartBaseHistory(history);
-        setChartInterval(interval);
-        const prev = resolveCachedChart(ticker);
-        setCachedChartForTicker(ticker, {
-          base: history,
-          intraday: prev?.intraday ?? [],
-          interval,
-        });
-        persistDashboard({
-          chartBaseHistory: history,
-          chartInterval: interval,
-          chartTicker: ticker,
-        });
+        setCachedChartForTicker(ticker, { base: history });
+        persistDashboard({ chartBaseHistory: history, chartTicker: ticker });
       })
       .catch(() => setChartBaseHistory([]))
       .finally(() => {
@@ -271,39 +251,11 @@ const Home = () => {
       });
   }, [persistDashboard]);
 
-  const fetchChart1d = useCallback((ticker, silent = false) => {
-    if (!ticker) return Promise.resolve();
-    if (!silent && chartRange === '1d') setChartLoading(true);
-    if (chartFetchRef.current.intraday === ticker) return Promise.resolve();
-    chartFetchRef.current.intraday = ticker;
-    return apiClient
-      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: '1d', skipQuote: '1' } })
-      .then((r) => {
-        const history = r.data.history || [];
-        const interval = r.data.historyInterval || 'intraday';
-        setChart1dHistory(history);
-        setChartInterval(interval);
-        const prev = resolveCachedChart(ticker);
-        setCachedChartForTicker(ticker, {
-          base: prev?.base ?? [],
-          intraday: history,
-          interval,
-        });
-        persistDashboard({ chart1dHistory: history, chartInterval: interval, chartTicker: ticker });
-      })
-      .catch(() => setChart1dHistory([]))
-      .finally(() => {
-        if (chartFetchRef.current.intraday === ticker) chartFetchRef.current.intraday = null;
-        setChartLoading(false);
-      });
-  }, [chartRange, persistDashboard]);
-
   useEffect(() => {
     if (!chartTicker) return;
     const cached = resolveCachedChart(chartTicker);
     if (cached?.base?.length) {
       setChartBaseHistory(cached.base);
-      setChartInterval(cached.interval || '1d');
       setChartLoading(false);
     }
     const skipFetch = Boolean(cached?.base?.length) && isDashboardCacheFresh(user?.id);
@@ -312,41 +264,20 @@ const Home = () => {
     }
   }, [chartTicker, fetchChartBase, user?.id]);
 
-  useEffect(() => {
-    if (chartRange !== '1d' || !chartTicker) return undefined;
-    const cached = resolveCachedChart(chartTicker);
-    if (cached?.intraday?.length) {
-      setChart1dHistory(cached.intraday);
-      setChartInterval(cached.interval || 'intraday');
-    }
-    const skipFetch = Boolean(cached?.intraday?.length) && isDashboardCacheFresh(user?.id);
-    if (!skipFetch) {
-      fetchChart1d(chartTicker, Boolean(cached?.intraday?.length));
-    }
-    return undefined;
-  }, [chartTicker, chartRange, fetchChart1d, user?.id]);
-
   // Re-fetch from server when switching to long ranges (5y/10y need more bars than cached 2y)
   useEffect(() => {
-    if (!chartTicker || chartRange === '1d') return;
+    if (!chartTicker) return;
     if (chartRange !== '5y' && chartRange !== '10y') return;
     setChartLoading(true);
     // Reset ref so a ticker switch while on 5y also re-fetches
     chartFetchRef.current.base = null;
     apiClient
-      .get(`/stocks/${encodeURIComponent(chartTicker)}`, { params: { range: chartRange, skipQuote: '1' } })
+      .get(`/stocks/${encodeURIComponent(chartTicker)}`, { params: { range: chartRange } })
       .then((r) => {
         const history = r.data.history || [];
-        const interval = r.data.historyInterval || '1d';
         setChartBaseHistory(history);
-        setChartInterval(interval);
-        const prev = resolveCachedChart(chartTicker);
-        setCachedChartForTicker(chartTicker, {
-          base: history,
-          intraday: prev?.intraday ?? [],
-          interval,
-        });
-        persistDashboard({ chartBaseHistory: history, chartInterval: interval, chartTicker });
+        setCachedChartForTicker(chartTicker, { base: history });
+        persistDashboard({ chartBaseHistory: history, chartTicker });
       })
       .catch(() => {})
       .finally(() => setChartLoading(false));
@@ -357,22 +288,9 @@ const Home = () => {
     persistDashboard({ chartRange });
   }, [chartRange, persistDashboard]);
 
-  const pollLiveChart = useCallback(() => {
-    if (chartRange === '1d') {
-      fetchChart1d(chartTicker, true);
-    }
-    fetchChartBase(chartTicker, true);
-  }, [chartRange, chartTicker, fetchChart1d, fetchChartBase]);
-
-  useChartLivePoll({ enabled: chartRange === '1d', onPoll: pollLiveChart });
-
   useEffect(() => {
-    if (chartRange === '1d') {
-      setChartData(historyToChartData(chart1dHistory, '1d', chartInterval));
-    } else {
-      setChartData(historyToChartData(chartBaseHistory, chartRange, '1d'));
-    }
-  }, [chartRange, chartBaseHistory, chart1dHistory, chartInterval]);
+    setChartData(historyToChartData(chartBaseHistory, chartRange));
+  }, [chartRange, chartBaseHistory]);
 
   useEffect(() => {
     apiClient
@@ -556,7 +474,6 @@ const Home = () => {
                 compact
                 chartType={chartType}
                 showVolume={showVolume}
-                interval={chartInterval === 'intraday' ? 'intraday' : '1d'}
                 chartKey={`${chartTicker}-${chartRange}-${chartType}`}
               />
             ) : (

@@ -15,6 +15,7 @@ import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { historyToChartData, sliceHistoryForRange } from '../utils/chartHistory';
+import useMarketDate, { formatMarketDate } from '../hooks/useMarketDate';
 
 const Hindsight = () => {
   const user = useStore((s) => s.user);
@@ -32,14 +33,22 @@ const Hindsight = () => {
     isHindsightTickersFresh(user?.id) ? getHindsightTickersCache() : [],
   );
   const [chartRange, setChartRange] = useState('1y');
-  const [historyInterval, setHistoryInterval] = useState('1d');
   const [chartType, setChartType] = useState(DEFAULT_CHART_TYPE);
   const [showVolume, setShowVolume] = useState(true);
 
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() - 1);
-  const minDate = new Date();
-  minDate.setFullYear(minDate.getFullYear() - 2);
+  const marketDate = useMarketDate();
+  const marketDay = marketDate && formatMarketDate(marketDate);
+  const shiftDays = (days) => marketDate
+    && new Date(Date.parse(marketDate) + days * 86400000).toISOString().slice(0, 10);
+
+  // A new stock or date makes the old prices and result wrong, so they are cleared.
+  const clearScenario = () => {
+    setHistory([]);
+    setTradeDate(null);
+    setTradePrice(null);
+    setCurrentPrice(null);
+    setResult(null);
+  };
 
   useEffect(() => {
     apiClient.get('/stocks').then((r) => {
@@ -49,8 +58,7 @@ const Hindsight = () => {
     }).catch(() => {});
   }, [user?.id]);
 
-  const applyHistoryToState = useCallback((hist, interval, price, tickerList) => {
-    setHistoryInterval(interval);
+  const applyHistoryToState = useCallback((hist, price, tickerList) => {
     const filtered = hist.filter((d) => {
       const dateStr = new Date(d.date).toISOString().split('T')[0];
       return dateStr <= selectedDate;
@@ -74,23 +82,18 @@ const Hindsight = () => {
     const cached = getHindsightHistoryCache(selectedTicker);
     const silent = cached?.history?.length && isHindsightHistoryFresh(selectedTicker, user?.id);
     if (silent) {
-      applyHistoryToState(cached.history, cached.historyInterval, cached.price, tickers);
+      applyHistoryToState(cached.history, cached.price, tickers);
       return;
     }
     setLoading(true);
     try {
       const r = await apiClient.get(`/stocks/${encodeURIComponent(selectedTicker)}`, {
-        params: { range: '2y', skipQuote: '1' },
+        params: { range: '2y'},
       });
       const hist = r.data.history || [];
-      const interval = r.data.historyInterval || '1d';
-      setHindsightHistoryCache(selectedTicker, {
-        history: hist,
-        historyInterval: interval,
-        price: r.data.price,
-      });
-      setCachedChartForTicker(selectedTicker, { base: hist, intraday: [], interval });
-      applyHistoryToState(hist, interval, r.data.price, tickers);
+      setHindsightHistoryCache(selectedTicker, { history: hist, price: r.data.price });
+      setCachedChartForTicker(selectedTicker, { base: hist });
+      applyHistoryToState(hist, r.data.price, tickers);
     } catch {
       alert('Failed to load history for this stock');
     } finally {
@@ -99,18 +102,18 @@ const Hindsight = () => {
   };
 
   const calculateResult = () => {
-    if (!tradePrice || !currentPrice || tradeQty <= 0) return;
+    if (!marketDate || !tradePrice || !currentPrice || !(tradeQty > 0)) return;
     const invested = tradePrice * tradeQty;
     if (invested === 0) return;
     const currentVal = currentPrice * tradeQty;
     const pnl = tradeSide === 'BUY' ? currentVal - invested : invested - currentVal;
     const pnlPct = ((pnl / invested) * 100).toFixed(2);
-    const daysBetween = Math.max(1, Math.floor((new Date() - new Date(selectedDate)) / (1000 * 60 * 60 * 24)));
+    const daysBetween = Math.max(1, Math.round((Date.parse(marketDate) - Date.parse(selectedDate)) / 86400000));
 
-    const growthFactor = Math.abs(pnl) / invested + 1;
-    const annualized = daysBetween >= 1
-      ? ((Math.pow(growthFactor, 365 / daysBetween) - 1) * 100 * (pnl >= 0 ? 1 : -1)).toFixed(1)
-      : pnlPct;
+    // Annualising a short period turns small moves into absurd numbers, so only do it past a year.
+    const annualized = daysBetween > 365
+      ? ((Math.pow(Math.max(0, 1 + pnl / invested), 365 / daysBetween) - 1) * 100).toFixed(1)
+      : null;
 
     setResult({
       invested: invested.toFixed(2),
@@ -124,7 +127,7 @@ const Hindsight = () => {
 
   const displayTicker = selectedTicker?.replace('.NS', '');
   const rangedHistory = sliceHistoryForRange(history, chartRange, selectedDate);
-  const chartData = historyToChartData(rangedHistory, chartRange, historyInterval);
+  const chartData = historyToChartData(rangedHistory, chartRange);
 
   const tradeMarkIdx =
     tradeDate && selectedDate
@@ -136,7 +139,7 @@ const Hindsight = () => {
       <div style={{ marginBottom: '16px' }}>
         <h1 className="page-title">Hindsight</h1>
         <p style={{ color: 'var(--text2)', fontSize: '0.9rem', marginTop: '4px' }}>
-          Replay a past date and see how a virtual trade would have performed today.
+          Replay a past date and see how a virtual trade would have done by the market date{marketDay ? `, ${marketDay}` : ''}.
         </p>
       </div>
 
@@ -145,7 +148,7 @@ const Hindsight = () => {
           <div className="card-title">Configure scenario</div>
           <div className="form-group">
             <label className="form-label">Stock</label>
-            <select className="form-input" value={selectedTicker} onChange={(e) => setSelectedTicker(e.target.value)}>
+            <select className="form-input" value={selectedTicker} onChange={(e) => { setSelectedTicker(e.target.value); clearScenario(); }}>
               {tickers.length > 0 ? tickers.map((t) => (
                 <option key={t.ticker} value={t.ticker}>{t.display} — ₹{t.currentPrice?.toFixed(0)}</option>
               )) : (
@@ -161,16 +164,16 @@ const Hindsight = () => {
               className="form-input"
               type="date"
               value={selectedDate}
-              min={minDate.toISOString().split('T')[0]}
-              max={maxDate.toISOString().split('T')[0]}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              min={shiftDays(-730) || undefined}
+              max={shiftDays(-1) || undefined}
+              onChange={(e) => { setSelectedDate(e.target.value); clearScenario(); }}
             />
           </div>
           <button
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '4px' }}
             onClick={loadHistory}
-            disabled={!selectedDate || !selectedTicker || loading}
+            disabled={!marketDate || !selectedDate || selectedDate >= marketDate || !selectedTicker || loading}
           >
             {loading ? 'Loading history...' : 'Load historical view'}
           </button>
@@ -181,7 +184,7 @@ const Hindsight = () => {
             <div className="card-title">Place historical trade</div>
             <div style={{ marginBottom: '12px', padding: '12px', background: 'var(--blue-bg)', borderRadius: 'var(--radius)', fontSize: '0.85rem' }}>
               <div><strong>Price on {selectedDate}:</strong> <span className="mono">₹{tradePrice?.toFixed(2)}</span></div>
-              <div><strong>Today's Price:</strong> <span className="mono">₹{currentPrice?.toFixed(2)}</span></div>
+              <div><strong>Price on {marketDay}:</strong> <span className="mono">₹{currentPrice?.toFixed(2)}</span></div>
             </div>
             <div className="trade-tabs" style={{ marginBottom: '12px' }}>
               <button
@@ -225,7 +228,7 @@ const Hindsight = () => {
               <div className="result-val mono">₹{result.invested}</div>
             </div>
             <div className="result-item">
-              <div className="result-label">Value Today</div>
+              <div className="result-label">Value on {marketDay}</div>
               <div className="result-val mono">₹{result.currentVal}</div>
             </div>
             <div className="result-item">
@@ -244,12 +247,14 @@ const Hindsight = () => {
               <div className="result-label">Holding Period</div>
               <div className="result-val">{result.daysBetween} days</div>
             </div>
-            <div className="result-item">
-              <div className="result-label">Annualized Return</div>
-              <div className={`result-val mono ${parseFloat(result.annualized) >= 0 ? 'positive' : 'negative'}`}>
-                {parseFloat(result.annualized) >= 0 ? '+' : ''}{result.annualized}%
+            {result.annualized !== null && (
+              <div className="result-item">
+                <div className="result-label">Annualized Return</div>
+                <div className={`result-val mono ${parseFloat(result.annualized) >= 0 ? 'positive' : 'negative'}`}>
+                  {parseFloat(result.annualized) >= 0 ? '+' : ''}{result.annualized}%
+                </div>
               </div>
-            </div>
+            )}
           </div>
           <div className="result-verdict">
             {parseFloat(result.pnlPct) > 20 ? '🚀 Outstanding! You would have crushed the market!' :
@@ -280,7 +285,6 @@ const Hindsight = () => {
               height={280}
               chartType={chartType}
               showVolume={showVolume}
-              interval={historyInterval === 'intraday' ? 'intraday' : '1d'}
               chartKey={`${chartRange}-${chartType}-${chartData.length}`}
               markIndex={tradeMarkIdx}
               markLabel="Trade day"

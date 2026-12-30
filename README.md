@@ -56,7 +56,9 @@ Minimum for local Docker:
 | `server/.env` | `JWT_SECRET` (64+ random chars), `DATABASE_URL` is set by Compose |
 | `gen-ai-service/.env` | `GEMINI_API_KEY` for real FinBot replies (keyword fallback without it) |
 
-Optional: `NEWSAPI_KEY`, `SENDGRID_API_KEY`, `ALPHAVANTAGE_API_KEY` on the server (enables live quotes + chart OHLC from Alpha Vantage when set; Yahoo/DB fallback otherwise).
+Optional: `NEWSAPI_KEY`, `SENDGRID_API_KEY` on the server.
+
+**The market runs 31 days behind.** Indian rules set a 30-day lag for educational use of price data, so the app never fetches, stores or shows a price newer than 31 days ago (IST). Daily bars come from Yahoo Finance at server start and at 01:00 IST.
 
 ### 2. Start the stack
 
@@ -106,14 +108,13 @@ Takes a few minutes for all tickers.
 
 ### Trading & portfolio
 
-- **Virtual portfolio** — ₹10L starting balance; BUY/SELL at live or cached NSE prices (Yahoo Finance / optional Alpha Vantage).
+- **Virtual portfolio** — ₹10L starting balance; BUY/SELL at the closing price of the market date.
 - **Watchlist** — Server-backed with localStorage fallback.
 
 ### Dashboard
 
-- **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; OHLC from Alpha Vantage when `ALPHAVANTAGE_API_KEY` is set (Yahoo/DB fallback). **1D** range polls every ~90s for the active ticker.
+- **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; daily bars up to the market date.
 - **Configurable symbol** — Pick any listed stock; choice is saved per user in `localStorage` and survives reload.
-- **Chart requests** — Dashboard chart fetches use `skipQuote=1` so reloads do not hammer live quote APIs.
 - **Signal board** — Random sample of 5 latest ML signals.
 - **Active signals stat** — Counts **all** stocks’ latest signals (BUY / SELL / HOLD), not only the 5 on the board.
 - **Signal refresh** — One latest `Signal` row per stock (`deleteMany` then `create`); Socket.IO emits a single debounced `signals:refreshed` event (not per-stock storms).
@@ -162,11 +163,9 @@ Takes a few minutes for all tickers.
 
 | Job | Schedule |
 |-----|----------|
-| ML signal refresh | Every **5** minutes |
 | Leaderboard snapshot | Hourly |
-| News fetch | Every 30 minutes (+ once after startup) |
-| Stock quote refresh | Every **5** minutes (rotating batch, AV/Yahoo) |
-| Daily history upsert | Hourly (one symbol per run when AV key set) |
+| News for the market date | Server start and 01:15 IST |
+| Daily price bars, then ML signal refresh | Server start and **01:00 IST** |
 | Daily AI stock pick | 9:00 AM IST |
 
 ---
@@ -311,7 +310,7 @@ cd gen-ai-service && pytest -v
 | `CORS_ORIGIN` | Yes | `https://fin-social-eight.vercel.app` (comma-separated if several) |
 | `ML_SERVICE_URL` | Yes | Public Render ML URL |
 | `GEN_AI_SERVICE_URL` | Yes | Public Render Gen-AI URL (not `localhost`); FinBot proxy |
-| `NEWSAPI_KEY` | Recommended | Live news feed |
+| `NEWSAPI_KEY` | Optional | Headlines for the market date. NewsAPI's free plan is for development only and reaches back about a month, so it may return none |
 | `METRICS_TOKEN` | No | `GET /metrics` needs it as a bearer token; unset, the route returns 404. |
 | `INTERNAL_SERVICE_KEY` | Recommended | Same value on core-api, gen-ai and ml. Set it on core-api first, then the two services; while unset on a service, its POST routes are open. |
 
@@ -384,7 +383,7 @@ FinSocial is not affiliated with, sponsored by, or endorsed by TradingView. Trad
 - [Three.js](https://threejs.org/) / [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) — landing hero 3D scene
 - [Recharts](https://recharts.org/) — portfolio analytics charts
 - [Socket.IO](https://socket.io/) — real-time Tribe and notifications
-- Market data via [Yahoo Finance](https://finance.yahoo.com/) and optional [Alpha Vantage](https://www.alphavantage.co/)
+- Market data via [Yahoo Finance](https://finance.yahoo.com/)
 
 ---
 

@@ -4,6 +4,7 @@ jest.mock('@prisma/client', () => {
   const client = {
     stock: { findUnique: jest.fn(), create: jest.fn() },
     forumQuestion: { findUnique: jest.fn() },
+    newsArticle: { findMany: jest.fn() },
   };
   return { PrismaClient: jest.fn(() => client) };
 });
@@ -15,8 +16,8 @@ const jwt = require('jsonwebtoken');
 const axios = require('axios');
 const { PrismaClient } = require('@prisma/client');
 const app = require('../src/app');
+const { marketDayEnd } = require('../src/utils/marketClock');
 const { internalPost } = require('../src/utils/serviceUrls');
-const { persistQuoteUpdate } = require('../src/services/quoteService');
 
 const prisma = new PrismaClient();
 const bearer = (userId) => `Bearer ${jwt.sign({ userId }, process.env.JWT_SECRET)}`;
@@ -27,8 +28,21 @@ it('an unknown ticker is 404 and never creates a stock', async () => {
   prisma.stock.findUnique.mockResolvedValue(null);
   const res = await request(app).get('/api/stocks/AAPL');
   expect(res.status).toBe(404);
-  await persistQuoteUpdate('AAPL', { price: 1 });
   expect(prisma.stock.create).not.toHaveBeenCalled();
+});
+
+it('GET /api/market needs no sign-in', async () => {
+  const res = await request(app).get('/api/market');
+  expect(res.body).toEqual({ date: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), lagDays: 31 });
+});
+
+it('news stops at the market date and drops the stock AI sentence', async () => {
+  prisma.newsArticle.findMany.mockResolvedValue([
+    { title: 'a', summary: 'a. Market participants are monitoring this development for potential impact.' },
+  ]);
+  const res = await request(app).get('/api/feed/news');
+  expect(prisma.newsArticle.findMany.mock.calls[0][0].where).toEqual({ publishedAt: { lte: marketDayEnd() } });
+  expect(res.body[0].summary).toBeNull();
 });
 
 it.each(['signals', 'news'])('POST /api/feed/%s/refresh no longer exists', async (kind) => {

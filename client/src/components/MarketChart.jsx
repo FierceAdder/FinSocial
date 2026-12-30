@@ -12,12 +12,7 @@ import {
 import {
   toLwcCandles,
   toLwcVolume,
-  createIstTimeFormatter,
-  createIstTickMarkFormatter,
 } from '../utils/lwcData';
-
-const istTimeFormatter = createIstTimeFormatter();
-const istTickMarkFormatter = createIstTickMarkFormatter();
 
 const UP = '#16a34a';
 const DOWN = '#dc2626';
@@ -31,7 +26,6 @@ export default function MarketChart({
   height = 300,
   chartType = 'candle',
   showVolume = true,
-  interval = '1d',
   chartKey = '',
   markIndex = -1,
   markLabel = 'Trade',
@@ -65,14 +59,7 @@ export default function MarketChart({
       },
       timeScale: {
         borderVisible: false,
-        timeVisible: interval === 'intraday',
-        secondsVisible: false,
-        tickMarkMaxCharacterLength: interval === 'intraday' ? 5 : undefined,
-        tickMarkFormatter: interval === 'intraday' ? istTickMarkFormatter : undefined,
       },
-      localization: interval === 'intraday' ? {
-        timeFormatter: istTimeFormatter,
-      } : {},
       crosshair: { mode: 1 },
     });
 
@@ -96,22 +83,7 @@ export default function MarketChart({
       volRef.current = null;
       markersRef.current = null;
     };
-  }, [height, compact, interval]);
-
-  useEffect(() => {
-    if (!chartRef.current) return;
-    chartRef.current.applyOptions({
-      timeScale: {
-        timeVisible: interval === 'intraday',
-        secondsVisible: false,
-        tickMarkMaxCharacterLength: interval === 'intraday' ? 5 : undefined,
-        tickMarkFormatter: interval === 'intraday' ? istTickMarkFormatter : undefined,
-      },
-      localization: interval === 'intraday' ? {
-        timeFormatter: istTimeFormatter,
-      } : {},
-    });
-  }, [interval]);
+  }, [height, compact]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -138,7 +110,7 @@ export default function MarketChart({
       markersRef.current = null;
     }
 
-    const candles = toLwcCandles(data, interval);
+    const candles = toLwcCandles(data);
     if (!candles.length) return;
 
     const bottomMargin = showVolume ? 0.28 : 0.08;
@@ -191,7 +163,7 @@ export default function MarketChart({
       chart.priceScale('volume').applyOptions({
         scaleMargins: { top: 0.82, bottom: 0 },
       });
-      vol.setData(toLwcVolume(data, interval));
+      vol.setData(toLwcVolume(data));
       volRef.current = vol;
     }
 
@@ -210,9 +182,9 @@ export default function MarketChart({
 
     chart.timeScale().fitContent();
     // height and compact recreate the chart above, so the series must be drawn again.
-  }, [data, chartType, showVolume, interval, chartKey, markIndex, markLabel, height, compact]);
+  }, [data, chartType, showVolume, chartKey, markIndex, markLabel, height, compact]);
 
-  const candles = toLwcCandles(data, interval);
+  const candles = toLwcCandles(data);
 
   if (!candles.length) {
     return (

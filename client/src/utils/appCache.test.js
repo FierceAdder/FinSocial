@@ -42,11 +42,9 @@ describe('appCache', () => {
       userId: 'u1',
       chartTicker: 'RELIANCE.NS',
       chartBaseHistory: [{ date: '2024-01-01', close: 100 }],
-      chartInterval: '1d',
     });
     const chart = resolveCachedChart('RELIANCE.NS');
     expect(chart?.base).toHaveLength(1);
-    expect(chart?.interval).toBe('1d');
   });
 
   it('forum list cache clears on logout', () => {

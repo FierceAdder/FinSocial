@@ -3,6 +3,7 @@ const logger = require('../utils/logger');
 const { notificationQueue } = require('../jobs/index');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
 const { applyTrade, TradeRefused } = require('../services/tradeService');
+const { marketDate, dayString, isStale } = require('../utils/marketClock');
 
 const MAX_QUANTITY = 1000000;
 const MAX_REASON_LENGTH = 280;
@@ -36,6 +37,10 @@ exports.executeTrade = async (req, res) => {
     if (!stock) return res.status(404).json({ error: 'Stock not found' });
     if (!Number.isFinite(stock.price) || stock.price <= 0) {
       return res.status(400).json({ error: 'This stock has no valid price right now' });
+    }
+    // lastUpdated is the date of the last stored bar. Holders can still sell at that price.
+    if (side === 'BUY' && isStale(stock.lastUpdated)) {
+      return res.status(400).json({ error: `${stock.displayTicker} has no recent price, so it cannot be bought.` });
     }
 
     const result = await prisma.$transaction((tx) =>
@@ -86,7 +91,7 @@ exports.executeTrade = async (req, res) => {
     }
 
     logger.info('Trade executed', { userId, stockId, side, quantity });
-    res.json(result);
+    res.json({ ...result, marketDate: dayString(marketDate()) });
   } catch (error) {
     if (error instanceof TradeRefused) {
       return res.status(400).json({ error: error.message });

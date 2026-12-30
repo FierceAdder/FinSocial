@@ -67,7 +67,7 @@ const Portfolio = () => {
     const pnlSign = h.pnl >= 0 ? '+' : '';
     const prompt = [
       `Give a concise overview of ${name} (${h.ticker}) for an Indian equity investor.`,
-      `I hold ${h.qty} shares at avg cost ₹${h.avg?.toFixed(2)}, LTP ₹${h.ltp?.toFixed(2)}, sector ${h.sector || 'Unknown'}.`,
+      `I hold ${h.qty} shares at avg cost ₹${h.avg?.toFixed(2)}, last close ₹${h.ltp?.toFixed(2)}, sector ${h.sector || 'Unknown'}.`,
       `Current P&L: ${pnlSign}₹${h.pnl?.toFixed(2)} (${pnlSign}${h.pnlPct?.toFixed(2)}%).`,
       'Cover business context, recent price action, key risks, and whether the holding size seems reasonable.',
     ].join(' ');
@@ -182,7 +182,7 @@ const Portfolio = () => {
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Ticker</th><th>Sector</th><th>Qty</th><th>Avg Cost</th><th>LTP</th><th>Current Val</th><th>P&L</th><th>P&L %</th></tr>
+                  <tr><th>Ticker</th><th>Sector</th><th>Qty</th><th>Avg Cost</th><th>Last Close</th><th>Current Val</th><th>P&L</th><th>P&L %</th></tr>
                 </thead>
                 <tbody>
                   {holdings.map((h) => (

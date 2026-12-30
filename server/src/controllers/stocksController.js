@@ -1,11 +1,11 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { fetchHistoryForRange } = require('../utils/stockHistoryRange');
-const { fetchBestEffortQuote, persistQuoteUpdate } = require('../services/quoteService');
 
 exports.getAllStocks = async (req, res) => {
   try {
     const stocks = await prisma.stock.findMany({
+      where: { price: { gt: 0 } }, // no price yet, so not listed
       orderBy: { changePct: 'desc' },
       take: 50,
       include: {
@@ -33,25 +33,10 @@ exports.getStock = async (req, res) => {
   try {
     const { ticker } = req.params;
 
-    // Only seeding creates stocks, so look up before spending a quote call.
-    let stock = await prisma.stock.findUnique({ where: { ticker } });
-    if (!stock) return res.status(404).json({ error: 'Stock not found' });
+    const stock = await prisma.stock.findUnique({ where: { ticker } });
+    if (!stock || !(stock.price > 0)) return res.status(404).json({ error: 'Stock not found' });
 
-    const skipQuote = req.query.skipQuote === '1' || req.query.skipQuote === 'true';
-    if (!skipQuote) {
-      const q = await fetchBestEffortQuote(ticker);
-      if (q) {
-        await persistQuoteUpdate(ticker, q);
-        stock = await prisma.stock.findUnique({ where: { ticker } });
-      }
-    }
-
-    const range = req.query.range || '2y';
-    const { history, interval, range: resolvedRange, historySource } = await fetchHistoryForRange(
-      stock.id,
-      ticker,
-      range,
-    );
+    const { history, range } = await fetchHistoryForRange(stock.id, req.query.range);
 
     const latestSignal = await prisma.signal.findFirst({
       where: { stockId: stock.id },
@@ -62,9 +47,7 @@ exports.getStock = async (req, res) => {
     res.json({
       ...stock,
       history,
-      historyRange: resolvedRange,
-      historyInterval: interval,
-      historySource: historySource || 'unknown',
+      historyRange: range,
       latestSignal,
     });
   } catch (error) {

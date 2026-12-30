@@ -111,6 +111,15 @@ describe('executeTrade', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('refuses to BUY, but not SELL, when the last bar is over 10 days before the market date', async () => {
+    prisma.stock.findUnique.mockResolvedValue({ ...stock, lastUpdated: new Date('2020-01-01') });
+    const bought = await run();
+    expect(bought.status).toHaveBeenCalledWith(400);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await run({ side: 'SELL' });
+    expect(prisma.$transaction).toHaveBeenCalled();
+  });
+
   it('returns an expected refusal as 400 with its text', async () => {
     prisma.$transaction.mockImplementation((fn) => fn(fakeTx({ count: 0 })));
     const res = await run();
@@ -132,7 +141,9 @@ describe('executeTrade', () => {
     const res = await run();
     await new Promise(setImmediate);
     expect(res.status).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ newBalance: 500 }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      newBalance: 500, marketDate: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+    }));
     expect(prisma.notification.create).toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(2);
   });

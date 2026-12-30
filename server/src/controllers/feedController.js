@@ -1,11 +1,13 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
+const { marketDayEnd } = require('../utils/marketClock');
 
 const SIGNAL_STOCK_INCLUDE = {
   stock: { select: { ticker: true, displayTicker: true, name: true, price: true, changePct: true } },
 };
 
+const CANNED_SUMMARY = 'Market participants are monitoring this development';
 const DASHBOARD_EXCLUDED_TICKERS = new Set(['SUNPHARMA.NS']);
 
 function shuffleInPlace(arr) {
@@ -26,6 +28,7 @@ function summarizeSignalPool(pool) {
 /** Latest signal per stock (full universe for stats / board sampling). */
 async function buildLatestSignalPool() {
   const recent = await prisma.signal.findMany({
+    where: { stock: { price: { gt: 0 } } },
     include: SIGNAL_STOCK_INCLUDE,
     orderBy: { createdAt: 'desc' },
     take: 500,
@@ -74,6 +77,7 @@ exports.getNews = async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit, 10) || 20, 50);
     const articles = await prisma.newsArticle.findMany({
+      where: { publishedAt: { lte: marketDayEnd() } },
       orderBy: { publishedAt: 'desc' },
       take: limit,
       select: {
@@ -90,7 +94,10 @@ exports.getNews = async (req, res) => {
       },
     });
     res.set('Cache-Control', 'no-store');
-    res.json(articles);
+    // Older rows may hold the AI service's stock sentence instead of a real summary.
+    res.json(articles.map((a) => (
+      a.summary?.includes(CANNED_SUMMARY) ? { ...a, summary: null } : a
+    )));
   } catch (error) {
     logger.error('getNews error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch news' });

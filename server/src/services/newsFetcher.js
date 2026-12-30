@@ -2,48 +2,37 @@ const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
+const { DAY_MS, marketDayEnd } = require('../utils/marketClock');
 const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 const GEN_AI_URL = genAiBaseUrl();
 
+const WINDOW_DAYS = 7;
+
+/**
+ * News for the week up to the market date only. /top-headlines takes no dates, so it is not used.
+ * NewsAPI's free plan reaches back about a month, so it may refuse this window: then there is no news.
+ */
 async function fetchFromNewsApi(apiKey) {
-  const headers = { 'X-Api-Key': apiKey };
-
-  try {
-    const { data } = await axios.get('https://newsapi.org/v2/top-headlines', {
-      params: { country: 'in', category: 'business', pageSize: 15 },
-      headers,
-      timeout: 12000,
-    });
-    if (data?.articles?.length) return data.articles;
-    if (data?.status === 'error') {
-      logger.warn('[News] top-headlines error', { message: data.message, code: data.code });
-    }
-  } catch (e) {
-    logger.warn('[News] top-headlines request failed', { error: e.response?.data?.message || e.message });
-  }
-
+  const to = marketDayEnd();
   try {
     const { data } = await axios.get('https://newsapi.org/v2/everything', {
       params: {
         q: 'India stock market OR NSE OR BSE OR Nifty',
         language: 'en',
         sortBy: 'publishedAt',
+        from: new Date(to.getTime() - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 19),
+        to: to.toISOString().slice(0, 19),
         pageSize: 15,
       },
-      headers,
+      headers: { 'X-Api-Key': apiKey },
       timeout: 12000,
     });
-    if (data?.articles?.length) return data.articles;
-    if (data?.status === 'error') {
-      throw new Error(data.message || 'NewsAPI everything failed');
-    }
+    if (data?.status === 'error') throw new Error(data.message || 'NewsAPI everything failed');
+    return (data?.articles || []).filter((a) => new Date(a.publishedAt) <= to);
   } catch (e) {
-    const msg = e.response?.data?.message || e.message;
-    throw new Error(msg);
+    throw new Error(e.response?.data?.message || e.message);
   }
-
-  return [];
 }
 
 async function ingestArticle(article) {
@@ -52,7 +41,7 @@ async function ingestArticle(article) {
   const exists = await prisma.newsArticle.findUnique({ where: { url: article.url } });
   if (exists) return null;
 
-  let summary = article.description || article.title;
+  let summary = null; // the page shows the article's own description instead
   let tickers = [];
 
   try {
@@ -66,7 +55,8 @@ async function ingestArticle(article) {
       },
       { timeout: 20000 },
     );
-    summary = summaryRes.data.summary || summary;
+    // Only a real model reply: without one the AI service sends a stock sentence.
+    if (summaryRes.data.gemini_model) summary = summaryRes.data.summary || null;
     tickers = summaryRes.data.tickers || [];
   } catch (err) {
     logger.warn('[News] Summarization skipped', { title: article.title?.slice(0, 40), error: err.message });
@@ -76,7 +66,7 @@ async function ingestArticle(article) {
   try {
     const sentRes = await internalPost(
       `${ML_URL}/sentiment-batch`,
-      { texts: [`${article.title}. ${summary}`] },
+      { texts: [`${article.title}. ${summary || article.description || ''}`] },
       { timeout: 10000 },
     );
     const result = sentRes.data.results?.[0];

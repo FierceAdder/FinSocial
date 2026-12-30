@@ -32,7 +32,7 @@ function formatInr(price) {
 }
 
 /**
- * After a stock quote update, evaluate active alerts and notify on crosses.
+ * After a new market day is priced, evaluate active alerts and notify on crosses.
  */
 async function evaluatePriceAlertsForStock(stockId, previousPrice, currentPrice) {
   if (!Number.isFinite(previousPrice) || !Number.isFinite(currentPrice)) {
@@ -73,7 +73,7 @@ async function evaluatePriceAlertsForStock(stockId, previousPrice, currentPrice)
     const body =
       `Price is now ${formatInr(currentPrice)} (was ${formatInr(previousPrice)}). ` +
       `Your alert: notify when price ${dirLabel} ${formatInr(alert.targetPrice)}. ` +
-      'Quotes refresh about every 5 minutes during market hours.';
+      'These are daily closing prices, 31 days behind the real market.';
 
     const notification = await prisma.notification.create({
       data: {

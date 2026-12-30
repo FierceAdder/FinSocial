@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 let user;
 vi.mock('../store', () => ({ default: vi.fn(() => ({ user, unreadCount: 0 })) }));
+vi.mock('../api/client', () => ({ default: { get: () => new Promise(() => {}) } }));
 vi.mock('../hooks/useLogout', () => ({ useLogout: () => vi.fn() }));
 
 import Sidebar from '../components/Sidebar';

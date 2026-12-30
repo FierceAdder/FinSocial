@@ -421,7 +421,7 @@ const Profile = () => {
           </div>
           <div className="profile-holdings-grid">
             {publicHoldings.map((h) => {
-              const pnlPct = h.averageCost > 0
+              const pnlPct = h.averageCost > 0 && h.stock.price > 0
                 ? ((h.stock.price - h.averageCost) / h.averageCost) * 100
                 : 0;
               const stockTicker = holdingStockTicker(h.stock);

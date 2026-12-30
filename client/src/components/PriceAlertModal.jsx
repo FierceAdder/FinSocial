@@ -41,8 +41,8 @@ const PriceAlertModal = ({ stock, onClose, onCreated }) => {
         <button type="button" className="modal-close" onClick={onClose}>✕</button>
         <h3 style={{ marginBottom: '8px' }}>Price alert — {stock.displayTicker}</h3>
         <p style={{ fontSize: '0.82rem', color: 'var(--text2)', marginBottom: '16px' }}>
-          Current price: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
-          Alerts check on quote refresh (~every 5 min). You will get an in-app notification and email.
+          Last close: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
+          Alerts are checked once for each new market day. You will get an in-app notification and email.
         </p>
 
         {error && (

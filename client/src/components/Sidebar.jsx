@@ -3,6 +3,7 @@ import useStore from '../store';
 import { useLogout } from '../hooks/useLogout';
 import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle } from 'lucide-react';
 import { APP_BASE } from '../constants/routes';
+import MarketDate from './MarketDate';
 
 
 const Sidebar = ({ onNotifClick, mobileOpen }) => {
@@ -39,6 +40,8 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
           </button>
         </div>
       </div>
+
+      <MarketDate />
 
       <nav className="nav">
         {navItems.map((item) => (

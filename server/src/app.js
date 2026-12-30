@@ -56,6 +56,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'finsocial-core-api' });
 });
 
+app.use('/api/market', require('./routes/market'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/stocks', require('./routes/stocks'));
 app.use('/api/stocks', require('./routes/sentiment'));

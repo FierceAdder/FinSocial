@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import apiClient from '../api/client';
@@ -20,7 +20,6 @@ import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
-import useChartLivePoll from '../hooks/useChartLivePoll';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { historyToChartData } from '../utils/chartHistory';
 
@@ -117,7 +116,6 @@ const Stocks = () => {
   const [tradeToast, setTradeToast] = useState('');
   const [chartRange, setChartRange] = useState('2y');
   const [chartLoading, setChartLoading] = useState(false);
-  const [intradayBars, setIntradayBars] = useState(null);
   const [chartType, setChartType] = useState(DEFAULT_CHART_TYPE);
   const [showVolume, setShowVolume] = useState(true);
 
@@ -163,7 +161,7 @@ const Stocks = () => {
     const chartCached = resolveCachedChart(ticker);
     if (cached?.detail) {
       const detail = chartCached?.base?.length
-        ? { ...cached.detail, history: chartCached.base, historyInterval: chartCached.interval }
+        ? { ...cached.detail, history: chartCached.base }
         : cached.detail;
       setSelectedStock(detail);
       setChartLoading(false);
@@ -177,15 +175,10 @@ const Stocks = () => {
     detailFetchRef.current = ticker;
 
     apiClient
-      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange, skipQuote: '1' } })
+      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange } })
       .then((r) => {
         setSelectedStock(r.data);
-        setIntradayBars(null);
-        setCachedChartForTicker(ticker, {
-          base: r.data.history || [],
-          intraday: [],
-          interval: r.data.historyInterval || '1d',
-        });
+        setCachedChartForTicker(ticker, { base: r.data.history || [] });
         setStockDetailCache(ticker, { detail: r.data, sentiment: cached?.sentiment });
       })
       .catch(() => setDetailFailed(true))
@@ -212,93 +205,21 @@ const Stocks = () => {
       .catch(() => setStockAlerts([]));
   }, [selectedStock?.id]);
 
-  const intradayFetchRef = useRef(null);
-
-  const fetchIntraday = useCallback((t, silent = false) => {
-    const chartCached = resolveCachedChart(t);
-    if (chartCached?.intraday?.length) {
-      setIntradayBars({ history: chartCached.intraday, interval: chartCached.interval || 'intraday' });
-    }
-    if (!silent && !(chartCached?.intraday?.length)) setChartLoading(true);
-    if (intradayFetchRef.current === t) return Promise.resolve();
-    intradayFetchRef.current = t;
-    return apiClient
-      .get(`/stocks/${encodeURIComponent(t)}`, { params: { range: '1d', skipQuote: '1' } })
-      .then((r) => {
-        const bars = { history: r.data.history || [], interval: r.data.historyInterval || 'intraday' };
-        setIntradayBars(bars);
-        setCachedChartForTicker(t, {
-          base: chartCached?.base ?? [],
-          intraday: bars.history,
-          interval: bars.interval,
-        });
-      })
-      .catch(() => setIntradayBars(null))
-      .finally(() => {
-        if (intradayFetchRef.current === t) intradayFetchRef.current = null;
-        if (!silent) setChartLoading(false);
-      });
-  }, []);
-
-  const refreshStockDetail = useCallback((silent = false, range = chartRange) => {
-    if (!ticker) return Promise.resolve();
-    if (!silent) setChartLoading(true);
-    return apiClient
-      .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range, skipQuote: '1' } })
-      .then((r) => {
-        setSelectedStock(r.data);
-        const prev = resolveCachedChart(ticker);
-        setCachedChartForTicker(ticker, {
-          base: r.data.history || [],
-          intraday: prev?.intraday ?? [],
-          interval: r.data.historyInterval || '1d',
-        });
-        const sentimentCached = getStockDetailCache(ticker)?.sentiment;
-        setStockDetailCache(ticker, { detail: r.data, sentiment: sentimentCached });
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!silent) setChartLoading(false);
-      });
-  }, [ticker]);
-
   // Re-fetch from server when switching to long ranges (5y/10y need more bars than cached 2y)
   useEffect(() => {
-    if (!ticker || chartRange === '1d') return;
+    if (!ticker) return;
     if (chartRange === '5y' || chartRange === '10y') {
       setChartLoading(true);
       apiClient
-        .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange, skipQuote: '1' } })
+        .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange } })
         .then((r) => {
           setSelectedStock(r.data);
-          setCachedChartForTicker(ticker, {
-            base: r.data.history || [],
-            intraday: [],
-            interval: r.data.historyInterval || '1d',
-          });
+          setCachedChartForTicker(ticker, { base: r.data.history || [] });
         })
         .catch(() => {})
         .finally(() => setChartLoading(false));
-    } else {
-      setIntradayBars(null);
     }
   }, [ticker, chartRange]);
-
-  useEffect(() => {
-    if (!ticker || chartRange !== '1d') {
-      if (chartRange !== '5y' && chartRange !== '10y') setIntradayBars(null);
-      return;
-    }
-    fetchIntraday(ticker);
-  }, [ticker, chartRange, fetchIntraday]);
-
-  const pollLiveChart = useCallback(() => {
-    if (!ticker) return;
-    if (chartRange === '1d') fetchIntraday(ticker, true);
-    refreshStockDetail(true);
-  }, [ticker, chartRange, fetchIntraday, refreshStockDetail]);
-
-  useChartLivePoll({ enabled: Boolean(ticker) && chartRange === '1d', onPoll: pollLiveChart });
 
   const toggleWatchlist = async (t, stockId, e) => {
     e.stopPropagation();
@@ -348,10 +269,7 @@ const Stocks = () => {
     const pl = s.change >= 0;
     const sig = s.latestSignal;
 
-    const useIntraday = chartRange === '1d' && intradayBars;
-    const interval = useIntraday ? intradayBars.interval : '1d';
-    const rawHistory = useIntraday ? intradayBars.history : (s.history || []);
-    const chartData = historyToChartData(rawHistory, chartRange, interval);
+    const chartData = historyToChartData(s.history || [], chartRange);
 
     return (
       <div className="page stock-detail-view fade-in">
@@ -431,7 +349,6 @@ const Stocks = () => {
                 height={chartHeight}
                 chartType={chartType}
                 showVolume={showVolume}
-                interval={interval === 'intraday' ? 'intraday' : '1d'}
                 chartKey={`${chartRange}-${chartData.length}-${chartType}`}
               />
             ) : (
