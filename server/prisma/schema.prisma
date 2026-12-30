@@ -26,6 +26,10 @@ model User {
   notificationToken String?
   lastSeenAt        DateTime?
   createdAt         DateTime           @default(now())
+  // Blind Replay: the round served and not yet called, so a refresh cannot skip it.
+  pendingRoundId    String?
+  pendingRound      ReplayRound?       @relation(fields: [pendingRoundId], references: [id], onDelete: SetNull)
+  roundCalls        RoundCall[]
 
   trades          Trade[]
   holdings        PortfolioHolding[]
@@ -67,6 +71,8 @@ model Stock {
   signals        Signal[]
   watchlistItems WatchlistItem[]
   priceAlerts    PriceAlert[]
+  replayRounds   ReplayRound[]
+  oosPredictions OosPrediction[]
 }
 
 model StockHistory {
@@ -336,4 +342,50 @@ model LeaderboardSnapshot {
   computedAt DateTime @default(now())
 
   @@index([period, rank])
+}
+
+model ReplayRound {
+  id          String   @id @default(uuid())
+  stockId     String
+  stock       Stock    @relation(fields: [stockId], references: [id])
+  cutDate     DateTime
+  bars        Json
+  outcomeBars Json
+  returnPct   Float
+  outcome     String // UP | FLAT | DOWN
+  createdAt   DateTime @default(now())
+
+  calls      RoundCall[]
+  pendingFor User[]
+
+  @@unique([stockId, cutDate])
+}
+
+model RoundCall {
+  id        String      @id @default(uuid())
+  roundId   String
+  round     ReplayRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  direction String // UP | FLAT | DOWN
+  reason    String?
+  correct   Boolean
+  createdAt DateTime    @default(now())
+
+  @@unique([roundId, userId])
+  @@index([userId])
+}
+
+// Walk-forward predictions, written by ml-service/walk_forward.py (which supplies the id).
+model OosPrediction {
+  id           String   @id @default(uuid())
+  stockId      String
+  stock        Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  date         DateTime
+  sellProb     Float
+  holdProb     Float
+  buyProb      Float
+  modelVersion String
+
+  @@unique([stockId, date, modelVersion])
 }
