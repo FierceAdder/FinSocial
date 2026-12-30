@@ -218,10 +218,11 @@ def compute_signal(ticker: str) -> dict:
         "swing": {"expected_pct": round(expected, 2), "usual_pct": round(usual, 2), "level": level},
         "model_version": model["model_version"],
         "reasoning": (
-            f"Expected swing over 5 trading days: about {expected:.1f}%, "
-            f"against {usual:.1f}% usual for this stock ({level}). "
+            # "6 times in 10" is share_of_moves_within_expected_pct in models/metrics.json (tested).
+            f"About 6 times in 10, the move over 5 trading days is under {expected:.1f}% (up or down); "
+            f"{usual:.1f}% is usual for this stock ({level}). "
             f"Direction estimate: up {up:.0%}, flat {flat:.0%}, down {down:.0%}. "
-            "Direction is barely better than guessing. "
+            "Between up and down it is no better than a coin toss. "
             f"Based on prices up to {as_of.isoformat()}."
         ),
         "technicals": {

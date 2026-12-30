@@ -267,7 +267,7 @@ async function main() {
       { userId: userMap['kiran@demo.com'].id, content: 'Reminder: apply via ASBA only. Never pay premium for IPO allotments — that\'s illegal.' },
     ],
     'platform-help': [
-      { userId: vikram.id, content: 'Quick tip: Each signal on the Stocks page says how much a share is likely to move. Its up or down guess is barely better than chance.' },
+      { userId: vikram.id, content: 'Quick tip: Each signal on the Stocks page says how big a move to expect. Its up or down guess is no better than a coin toss.' },
       { userId: ananya.id, content: 'For portfolio optimization, click "Compare a different mix" on your Portfolio page. It works from past prices only.' },
     ],
     'mutual-funds': [

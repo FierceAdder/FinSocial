@@ -74,7 +74,7 @@ First boot can take a few minutes (ML image may install NLP extras via `INSTALL_
 docker exec finsocial_core_api npm run seed
 ```
 
-Creates demo users, ~25 NSE stocks, Tribe channels, forum Q&A, sample signals, and leaderboard snapshots.
+Creates demo users, ~25 NSE stocks, Tribe channels, forum Q&A, and leaderboard snapshots. Signals come from the model at the first refresh.
 
 **Demo login:** `vikram@demo.com` / `Demo@1234` (Verified Trader)
 
@@ -136,8 +136,8 @@ Takes a few minutes for all tickers.
 
 ### Signals
 
-- **Expected swing** — How much a share is likely to move over 5 trading days, up or down, against what is usual for it (`calm`, `usual` or `wild`). This is the part with real skill: R² about 0.22 in walk-forward tests.
-- **Direction guess** — Up, flat or down with a probability. It is barely better than guessing and is labelled that way. See `ml-service/models/metrics.json`.
+- **Expected swing** — A size that the move over 5 trading days, up or down, stays under about 6 times in 10 (62% in walk-forward tests), shown against what is usual for the share (`calm`, `usual` or `wild`). This is the part with real skill: R² about 0.22.
+- **Direction guess** — Up, flat or down with a probability. Between up and down it is no better than a coin toss (AUC 0.48), and it is labelled that way. See `ml-service/models/metrics.json`.
 - **No signal** — A share whose stored history cannot support a prediction shows the reason instead. A failed refresh keeps the last signal with its date.
 - **Alerts** — Watchers are told when a share's expected swing changes to `wild`. Never about direction.
 - **Community votes** — Stored and shown next to the signal, never mixed into the model's numbers.

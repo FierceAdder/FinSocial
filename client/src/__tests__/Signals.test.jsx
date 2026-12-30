@@ -39,7 +39,7 @@ describe('SignalSummary', () => {
   it('leads with the swing and calls the direction a weak guess', () => {
     const { container } = render(<SignalSummary signal={model} />);
     expect(container.textContent).toMatch(
-      /Likely to move about 3\.1% over 5 trading days\. Usual for this share: 2\.4%\..*Direction guess: Up, 41%\. Barely better than chance\..*27 Nov 2026/,
+      /About 6 times in 10, it moves less than 3\.1% \(up or down\) over 5 trading days\. For this share, 2\.4% is usual\..*Direction guess: Up, 41%\. No better than a coin toss between up and down\..*27 Nov 2026/,
     );
     expect(container.textContent).not.toMatch(/buy|sell/i);
   });

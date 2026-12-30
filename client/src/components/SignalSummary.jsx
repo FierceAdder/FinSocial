@@ -17,11 +17,12 @@ export default function SignalSummary({ signal }) {
   return (
     <div className="signal-summary">
       <span className="badge badge-gray">{LEVELS[signal.swingLevel]}</span>
+      {/* "6 times in 10": share_of_moves_within_expected_pct in ml-service/models/metrics.json, tested there. */}
       <p className="signal-swing">
-        Likely to move about {signal.expectedSwing.toFixed(1)}% over 5 trading days.
-        Usual for this share: {signal.usualSwing.toFixed(1)}%.
+        About 6 times in 10, it moves less than {signal.expectedSwing.toFixed(1)}% (up or down) over 5 trading days.
+        For this share, {signal.usualSwing.toFixed(1)}% is usual.
       </p>
-      <p>Direction guess: {CALLS[signal.verdict]}, {signal.confidence}%. Barely better than chance.</p>
+      <p>Direction guess: {CALLS[signal.verdict]}, {signal.confidence}%. No better than a coin toss between up and down.</p>
       <p className="signal-note">From prices up to {formatMarketDate(signal.asOf)}.</p>
     </div>
   );

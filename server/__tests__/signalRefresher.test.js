@@ -5,7 +5,7 @@ const mockPost = jest.fn();
 jest.mock('../src/utils/serviceUrls', () => ({ mlBaseUrl: () => 'http://ml', internalPost: (...a) => mockPost(...a) }));
 
 // A small in-memory database, so the tests check what ends up stored.
-const mockDb = { signals: [], votes: [], notifications: [], transactions: [] };
+const mockDb = { signals: [], notifications: [], transactions: [] };
 jest.mock('../src/utils/prisma', () => ({
   $transaction: async (ops) => {
     mockDb.transactions.push(ops.length);
@@ -18,7 +18,6 @@ jest.mock('../src/utils/prisma', () => ({
     deleteMany: () => async () => { mockDb.signals = []; },
     create: ({ data }) => async () => { mockDb.signals.push(data); },
   },
-  sentimentVote: { groupBy: async () => mockDb.votes },
   watchlistItem: { findMany: async () => [{ userId: 'u1' }] },
   notification: { create: async ({ data }) => { mockDb.notifications.push(data); return { id: 'n', ...data }; } },
 }));
@@ -40,7 +39,7 @@ const refused = (status) => Object.assign(new Error('refused'), {
 });
 
 beforeEach(() => {
-  Object.assign(mockDb, { signals: [], votes: [], notifications: [], transactions: [] });
+  Object.assign(mockDb, { signals: [], notifications: [], transactions: [] });
   mockPost.mockReset();
 });
 
@@ -50,19 +49,15 @@ const refresh = async (answer) => {
   await refreshAllSignals();
 };
 
-test('community votes are stored beside the model numbers and change none of them', async () => {
+test('stores the model numbers alone, replaced in one transaction', async () => {
   await refresh(prediction());
-  const without = mockDb.signals[0];
-  mockDb.votes = [{ vote: 'bullish', _count: { vote: 9 } }, { vote: 'bearish', _count: { vote: 1 } }];
-  await refresh(prediction());
-  const [withVotes] = mockDb.signals;
-  expect(without).toMatchObject({
+  expect(mockDb.signals).toEqual([expect.objectContaining({
     source: 'model', verdict: 'DOWN', confidence: 41, expectedSwing: 3.14, usualSwing: 2.4,
     swingLevel: 'usual', asOf: new Date('2026-11-27'), modelVersion: '6',
-    reasoning: 'Expected swing about 3.1%.', communityScore: null, sentimentTotal: 0,
-  });
-  expect(withVotes).toEqual({ ...without, communityScore: 90, sentimentTotal: 10 });
-  expect(mockDb.transactions).toEqual([2, 2]);
+    reasoning: 'Expected swing about 3.1%.',
+  })]);
+  expect(mockDb.signals[0]).not.toHaveProperty('communityScore');
+  expect(mockDb.transactions).toEqual([2]);
 });
 
 test('watchers hear of a change to wild once, about size and not direction', async () => {
