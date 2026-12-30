@@ -7,36 +7,9 @@ if (process.env.NODE_ENV === 'production') {
 }
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcrypt');
+const STOCKS = require('../src/data/stocks');
 
 const prisma = new PrismaClient();
-
-const STOCKS_DATA = [
-  { ticker: 'RELIANCE.NS', displayTicker: 'RELIANCE', name: 'Reliance Industries', price: 2943.55, change: 38.20, changePct: 1.32, sector: 'Energy', industry: 'Oil & Gas', mcap: 19800000000000, pe: 28.4, high52: 3024, low52: 2220, volume: 12400000 },
-  { ticker: 'TCS.NS', displayTicker: 'TCS', name: 'Tata Consultancy Services', price: 3412.10, change: -47.30, changePct: -1.37, sector: 'IT', industry: 'Software Services', mcap: 12400000000000, pe: 30.2, high52: 4045, low52: 3310, volume: 4200000 },
-  { ticker: 'INFY.NS', displayTicker: 'INFY', name: 'Infosys Limited', price: 1587.40, change: 22.15, changePct: 1.41, sector: 'IT', industry: 'Software Services', mcap: 6600000000000, pe: 25.8, high52: 1810, low52: 1358, volume: 8700000 },
-  { ticker: 'HDFCBANK.NS', displayTicker: 'HDFCBANK', name: 'HDFC Bank Limited', price: 1695.30, change: 28.45, changePct: 1.71, sector: 'Banking', industry: 'Private Banks', mcap: 12900000000000, pe: 19.6, high52: 1794, low52: 1420, volume: 15100000 },
-  { ticker: 'ITC.NS', displayTicker: 'ITC', name: 'ITC Limited', price: 468.25, change: -2.10, changePct: -0.45, sector: 'FMCG', industry: 'Cigarettes & FMCG', mcap: 5800000000000, pe: 27.1, high52: 510, low52: 398, volume: 18300000 },
-  { ticker: 'BAJFINANCE.NS', displayTicker: 'BAJFINANCE', name: 'Bajaj Finance Limited', price: 6842.30, change: 112.50, changePct: 1.67, sector: 'Finance', industry: 'NBFC', mcap: 4200000000000, pe: 35.4, high52: 7440, low52: 6112, volume: 3100000 },
-  { ticker: 'WIPRO.NS', displayTicker: 'WIPRO', name: 'Wipro Limited', price: 487.60, change: -6.40, changePct: -1.30, sector: 'IT', industry: 'Software Services', mcap: 2540000000000, pe: 22.1, high52: 562, low52: 410, volume: 6200000 },
-  { ticker: 'SBIN.NS', displayTicker: 'SBIN', name: 'State Bank of India', price: 812.40, change: 14.20, changePct: 1.78, sector: 'Banking', industry: 'Public Sector Banks', mcap: 7250000000000, pe: 11.2, high52: 912, low52: 600, volume: 28400000 },
-  { ticker: 'TATAMOTORS.NS', displayTicker: 'TATAMOTORS', name: 'Tata Motors Limited', price: 924.15, change: -18.30, changePct: -1.94, sector: 'Auto', industry: 'Automobiles', mcap: 3420000000000, pe: 12.8, high52: 1065, low52: 780, volume: 9800000 },
-  { ticker: 'SUNPHARMA.NS', displayTicker: 'SUNPHARMA', name: 'Sun Pharmaceutical Industries', price: 1689.70, change: 31.20, changePct: 1.88, sector: 'Pharma', industry: 'Pharmaceuticals', mcap: 4050000000000, pe: 38.2, high52: 1820, low52: 1240, volume: 5200000 },
-  { ticker: 'NTPC.NS', displayTicker: 'NTPC', name: 'NTPC Limited', price: 362.40, change: 4.80, changePct: 1.34, sector: 'Power', industry: 'Power Generation', mcap: 3510000000000, pe: 16.4, high52: 448, low52: 290, volume: 22100000 },
-  { ticker: 'ASIANPAINT.NS', displayTicker: 'ASIANPAINT', name: 'Asian Paints Limited', price: 2418.60, change: -32.10, changePct: -1.31, sector: 'FMCG', industry: 'Paints', mcap: 2314000000000, pe: 52.3, high52: 3394, low52: 2100, volume: 1480000 },
-  { ticker: 'HINDUNILVR.NS', displayTicker: 'HINDUNILVR', name: 'Hindustan Unilever Limited', price: 2312.40, change: 18.90, changePct: 0.82, sector: 'FMCG', industry: 'Consumer Goods', mcap: 5432000000000, pe: 58.1, high52: 2724, low52: 2188, volume: 1920000 },
-  { ticker: 'AXISBANK.NS', displayTicker: 'AXISBANK', name: 'Axis Bank Limited', price: 1124.50, change: -9.30, changePct: -0.82, sector: 'Banking', industry: 'Private Banks', mcap: 3462000000000, pe: 16.8, high52: 1340, low52: 990, volume: 11200000 },
-  { ticker: 'MARUTI.NS', displayTicker: 'MARUTI', name: 'Maruti Suzuki India Limited', price: 12480.30, change: 240.50, changePct: 1.97, sector: 'Auto', industry: 'Passenger Cars', mcap: 3765000000000, pe: 28.6, high52: 13400, low52: 9900, volume: 620000 },
-  { ticker: 'ULTRACEMCO.NS', displayTicker: 'ULTRACEMCO', name: 'UltraTech Cement Limited', price: 10842.60, change: 122.30, changePct: 1.14, sector: 'Materials', industry: 'Cement', mcap: 3120000000000, pe: 42.1, high52: 12400, low52: 9200, volume: 380000 },
-  { ticker: 'DRREDDY.NS', displayTicker: 'DRREDDY', name: "Dr. Reddy's Laboratories", price: 5812.40, change: -68.20, changePct: -1.16, sector: 'Pharma', industry: 'Pharmaceuticals', mcap: 972000000000, pe: 29.4, high52: 7200, low52: 5100, volume: 1240000 },
-  { ticker: 'TATASTEEL.NS', displayTicker: 'TATASTEEL', name: 'Tata Steel Limited', price: 168.40, change: 2.10, changePct: 1.26, sector: 'Materials', industry: 'Steel', mcap: 2102000000000, pe: 8.2, high52: 184, low52: 120, volume: 82000000 },
-  { ticker: 'KOTAKBANK.NS', displayTicker: 'KOTAKBANK', name: 'Kotak Mahindra Bank', price: 1842.60, change: -22.10, changePct: -1.19, sector: 'Banking', industry: 'Private Banks', mcap: 3652000000000, pe: 22.4, high52: 2190, low52: 1700, volume: 8200000 },
-  { ticker: 'ONGC.NS', displayTicker: 'ONGC', name: 'Oil & Natural Gas Corporation', price: 284.60, change: 3.80, changePct: 1.35, sector: 'Energy', industry: 'Oil & Gas Exploration', mcap: 3582000000000, pe: 6.8, high52: 345, low52: 210, volume: 34200000 },
-  { ticker: 'POWERGRID.NS', displayTicker: 'POWERGRID', name: 'Power Grid Corporation of India', price: 312.40, change: 4.20, changePct: 1.36, sector: 'Power', industry: 'Power Transmission', mcap: 2902000000000, pe: 18.2, high52: 366, low52: 242, volume: 14800000 },
-  { ticker: 'ADANIENT.NS', displayTicker: 'ADANIENT', name: 'Adani Enterprises Limited', price: 2642.30, change: -48.20, changePct: -1.79, sector: 'Conglomerate', industry: 'Diversified', mcap: 3012000000000, pe: 96.4, high52: 3743, low52: 2024, volume: 2180000 },
-  { ticker: 'CIPLA.NS', displayTicker: 'CIPLA', name: 'Cipla Limited', price: 1548.20, change: 18.40, changePct: 1.20, sector: 'Pharma', industry: 'Pharmaceuticals', mcap: 1248000000000, pe: 32.4, high52: 1720, low52: 1240, volume: 3200000 },
-  { ticker: 'HCLTECH.NS', displayTicker: 'HCLTECH', name: 'HCL Technologies Limited', price: 1682.40, change: 24.30, changePct: 1.47, sector: 'IT', industry: 'Software Services', mcap: 4566000000000, pe: 28.2, high52: 1944, low52: 1420, volume: 4800000 },
-  { ticker: 'LT.NS', displayTicker: 'LT', name: 'Larsen & Toubro Limited', price: 3568.40, change: 52.30, changePct: 1.49, sector: 'Infrastructure', industry: 'Engineering & Construction', mcap: 4892000000000, pe: 38.6, high52: 3964, low52: 3010, volume: 3600000 },
-];
 
 const TRIBE_CHANNELS = [
   { name: "Beginner's Lounge", slug: 'beginners-lounge', description: 'Ask any question, no matter how basic. No judgment here!', type: 'text' },
@@ -62,16 +35,17 @@ async function main() {
 
   // Stocks
   const stockMap = {};
-  for (const s of STOCKS_DATA) {
+  for (const s of STOCKS) {
+    // Price 0 keeps a stock hidden and untradeable until the market sync stores a real close.
     const stock = await prisma.stock.upsert({
       where: { ticker: s.ticker },
-      update: { price: s.price, change: s.change, changePct: s.changePct, lastUpdated: new Date() },
-      create: s,
+      update: {},
+      create: { ...s, price: 0, change: 0, changePct: 0 },
     });
     stockMap[s.ticker] = stock;
   }
   console.log(`✓ ${Object.keys(stockMap).length} stocks seeded`);
-  console.log('  → Run npm run import-history for real Yahoo OHLCV (charts + XGBoost need this)');
+  console.log('  → Prices arrive when the server first syncs (or run npm run import-history)');
 
   // Tribe channels
   const channelMap = {};

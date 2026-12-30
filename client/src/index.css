@@ -44,6 +44,12 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:
 .mob-menu-btn{background:none;border:none;cursor:pointer;color:var(--text)}
 .mob-menu-btn svg{width:24px;height:24px}
 .sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:45}
+.mobile-brand{display:flex;flex-direction:column;align-items:center;gap:0}
+.market-date{position:relative;font-size:.75rem;color:var(--text2)}
+.market-date summary{cursor:pointer;white-space:nowrap;text-decoration:underline dotted;text-underline-offset:3px}
+.market-date p{position:absolute;top:calc(100% + 6px);left:0;width:220px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 4px 12px rgba(0,0,0,.08);color:var(--text);line-height:1.45;z-index:50}
+.sidebar>.market-date{margin:0 16px 8px}
+.mobile-brand .market-date p{left:50%;transform:translateX(-50%)}
 @media(max-width:768px){
   .sidebar{position:fixed;left:-260px;transition:left .25s ease;width:240px}
   .sidebar.open{left:0}

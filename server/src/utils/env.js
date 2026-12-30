@@ -24,7 +24,6 @@ const OPTIONAL_WITH_DEFAULTS = {
   SENDGRID_API_KEY: null,
   NEWSAPI_KEY: null,
   GEMINI_API_KEY: null,
-  ALPHAVANTAGE_API_KEY: null,
 };
 
 function loadEnv() {

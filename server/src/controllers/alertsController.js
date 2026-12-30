@@ -75,7 +75,7 @@ exports.createAlert = async (req, res) => {
     }
 
     const stock = await prisma.stock.findUnique({ where: { id: stockId } });
-    if (!stock) return res.status(404).json({ error: 'Stock not found' });
+    if (!stock || !(stock.price > 0)) return res.status(404).json({ error: 'Stock not found' });
 
     const alert = await prisma.priceAlert.create({
       data: {

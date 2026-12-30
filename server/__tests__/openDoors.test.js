@@ -4,6 +4,10 @@ jest.mock('@prisma/client', () => {
   const client = {
     stock: { findUnique: jest.fn(), create: jest.fn() },
     forumQuestion: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn() },
+    portfolioHolding: { findMany: jest.fn() },
+    $queryRaw: jest.fn(),
+    newsArticle: { findMany: jest.fn() },
   };
   return { PrismaClient: jest.fn(() => client) };
 });
@@ -15,8 +19,9 @@ const jwt = require('jsonwebtoken');
 const axios = require('axios');
 const { PrismaClient } = require('@prisma/client');
 const app = require('../src/app');
+const { marketDayEnd } = require('../src/utils/marketClock');
+const DAY = 86400000;
 const { internalPost } = require('../src/utils/serviceUrls');
-const { persistQuoteUpdate } = require('../src/services/quoteService');
 
 const prisma = new PrismaClient();
 const bearer = (userId) => `Bearer ${jwt.sign({ userId }, process.env.JWT_SECRET)}`;
@@ -27,8 +32,34 @@ it('an unknown ticker is 404 and never creates a stock', async () => {
   prisma.stock.findUnique.mockResolvedValue(null);
   const res = await request(app).get('/api/stocks/AAPL');
   expect(res.status).toBe(404);
-  await persistQuoteUpdate('AAPL', { price: 1 });
   expect(prisma.stock.create).not.toHaveBeenCalled();
+});
+
+it('GET /api/market needs no sign-in', async () => {
+  const res = await request(app).get('/api/market');
+  expect(res.body).toEqual({ date: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), lagDays: 31 });
+});
+
+it('news covers only the week up to the market date, and drops the stock AI sentence', async () => {
+  prisma.newsArticle.findMany.mockResolvedValue([
+    { title: 'a', summary: 'a. Market participants are monitoring this development for potential impact.' },
+  ]);
+  const res = await request(app).get('/api/feed/news');
+  expect(prisma.newsArticle.findMany.mock.calls[0][0].where).toEqual({
+    publishedAt: { gte: new Date(marketDayEnd().getTime() - 7 * DAY), lte: marketDayEnd() },
+  });
+  expect(res.body[0].summary).toBeNull();
+});
+
+it('a holding with no price counts at cost and shows no price or profit', async () => {
+  prisma.user.findUnique.mockResolvedValue({ virtualBalance: 10 });
+  prisma.portfolioHolding.findMany.mockResolvedValue([
+    { id: 'h1', stockId: 's1', totalQuantity: 2, averageCost: 100, stock: { ticker: 'X.NS', price: 0 } },
+    { id: 'h2', stockId: 's2', totalQuantity: 1, averageCost: 50, stock: { ticker: 'Y.NS', price: 60 } },
+  ]);
+  const res = await request(app).get('/api/portfolio').set('Authorization', bearer('u1'));
+  expect(res.body.holdings[0]).toMatchObject({ ltp: null, pnl: null, pnlPct: null, currentValue: 200 });
+  expect(res.body).toMatchObject({ totalValue: 260, totalPnl: 10, totalInvested: 250 });
 });
 
 it.each(['signals', 'news'])('POST /api/feed/%s/refresh no longer exists', async (kind) => {

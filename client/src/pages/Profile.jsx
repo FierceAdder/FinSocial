@@ -421,7 +421,8 @@ const Profile = () => {
           </div>
           <div className="profile-holdings-grid">
             {publicHoldings.map((h) => {
-              const pnlPct = h.averageCost > 0
+              const hasPrice = h.stock.price > 0;
+              const pnlPct = hasPrice && h.averageCost > 0
                 ? ((h.stock.price - h.averageCost) / h.averageCost) * 100
                 : 0;
               const stockTicker = holdingStockTicker(h.stock);
@@ -440,9 +441,13 @@ const Profile = () => {
                 >
                   <div className="profile-holding-ticker mono">{h.stock.displayTicker}</div>
                   <div className="profile-holding-qty">{h.totalQuantity} shares</div>
-                  <div className={`profile-holding-pnl mono ${pnlPct >= 0 ? 'positive' : 'negative'}`}>
-                    {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%
-                  </div>
+                  {hasPrice ? (
+                    <div className={`profile-holding-pnl mono ${pnlPct >= 0 ? 'positive' : 'negative'}`}>
+                      {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%
+                    </div>
+                  ) : (
+                    <div className="profile-holding-pnl">No price yet</div>
+                  )}
                 </div>
               );
             })}

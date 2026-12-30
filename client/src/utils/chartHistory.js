@@ -1,6 +1,5 @@
 /** ~Trading-day bar limits (must match server TRADING_DAY_TAKE). */
 export const RANGE_BAR_LIMITS = {
-  '1d':  1,
   '1w':  7,
   '1m':  22,
   '3m':  66,
@@ -11,7 +10,6 @@ export const RANGE_BAR_LIMITS = {
 };
 
 const RANGE_LOOKBACK_DAYS = {
-  '1d':  2,
   '1w':  10,
   '1m':  35,
   '3m':  100,
@@ -23,20 +21,14 @@ const RANGE_LOOKBACK_DAYS = {
 
 const IST = 'Asia/Kolkata';
 
-function dayKey(d) {
-  const date = new Date(d.date || d);
-  return date.toLocaleDateString('en-CA', { timeZone: IST });
-}
-
-/** Trim history to the selected range (daily bars by count; intraday unchanged). */
-export function applyChartRange(history = [], range = '2y', interval = '1d') {
+/** Trim history to the selected range (daily bars by count). */
+export function applyChartRange(history = [], range = '2y') {
   if (!history?.length) return [];
-  if (interval === 'intraday') return history;
   const limit = RANGE_BAR_LIMITS[range] ?? RANGE_BAR_LIMITS['2y'];
   return history.slice(-limit);
 }
 
-/** Slice daily/intraday rows ending at endDate (inclusive) — Hindsight. */
+/** Slice daily rows ending at endDate (inclusive) — Hindsight. */
 export function sliceHistoryForRange(history = [], range = '2y', endDate = null) {
   if (!history.length) return [];
   const lookback = RANGE_LOOKBACK_DAYS[range] ?? RANGE_LOOKBACK_DAYS['2y'];
@@ -54,39 +46,23 @@ export function sliceHistoryForRange(history = [], range = '2y', endDate = null)
     sliced = sliced.slice(-limit);
   }
 
-  if (range === '1d' && sliced.length > 1) {
-    const lastKey = dayKey(sliced[sliced.length - 1]);
-    const session = sliced.filter((d) => dayKey(d) === lastKey);
-    if (session.length > 1) return session;
-    return sliced.slice(-1);
-  }
-
   return sliced;
 }
 
-/** Map API history rows to CandlestickChart data points. */
-export function mapHistoryToChartData(history = [], interval = '1d') {
-  const intraday = interval === 'intraday';
+/** Map API history rows to chart data points. */
+export function mapHistoryToChartData(history = []) {
   return (history || [])
     .filter((d) => d && Number.isFinite(d.close))
     .map((d) => {
       const dt = new Date(d.date);
-      const date = intraday
-        ? dt.toLocaleString('en-IN', {
-          timeZone: IST,
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        })
-        : dt.toLocaleDateString('en-IN', {
-          timeZone: IST,
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        });
+      const date = dt.toLocaleDateString('en-IN', {
+        timeZone: IST,
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
       return {
         date,
-        time: d.time,
         open: d.open,
         close: d.close,
         high: d.high,
@@ -98,6 +74,6 @@ export function mapHistoryToChartData(history = [], interval = '1d') {
 }
 
 /** Build chart points for a range from raw API history. */
-export function historyToChartData(history, range, interval = '1d') {
-  return mapHistoryToChartData(applyChartRange(history, range, interval), interval);
+export function historyToChartData(history, range) {
+  return mapHistoryToChartData(applyChartRange(history, range));
 }
