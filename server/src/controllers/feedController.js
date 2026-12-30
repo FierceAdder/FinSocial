@@ -2,6 +2,7 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
 const { newsWindow } = require('../utils/marketClock');
+const { withSocial } = require('./feedSocialController');
 
 const SIGNAL_STOCK_INCLUDE = {
   stock: { select: { ticker: true, displayTicker: true, name: true, price: true, changePct: true } },
@@ -50,18 +51,30 @@ async function withLiveVotes(signals) {
 
 exports.getFeed = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
+    const { page = '1', following } = req.query;
+    if (typeof page !== 'string' || !/^[1-9]\d{0,3}$/.test(page)) {
+      return res.status(400).json({ error: 'page must be a whole number from 1' });
+    }
     const limit = 20;
     const viewerUserId = req.user?.userId ?? null;
+    const where = { isPublic: true };
+    if (following === '1') {
+      if (!viewerUserId) return res.status(401).json({ error: 'Sign in to see the stocks you follow' });
+      const follows = await prisma.tickerFollow.findMany({
+        where: { userId: viewerUserId },
+        select: { stock: { select: { displayTicker: true } } },
+      });
+      where.ticker = { in: follows.map((f) => f.stock.displayTicker) };
+    }
 
     const events = await prisma.feedEvent.findMany({
-      where: { isPublic: true },
+      where,
       orderBy: { createdAt: 'desc' },
       take: limit,
-      skip: (page - 1) * limit,
+      skip: (Number(page) - 1) * limit,
     });
 
-    res.json(events.map((e) => sanitizeFeedEvent(e, viewerUserId)));
+    res.json(await withSocial(events, viewerUserId));
   } catch (error) {
     logger.error('getFeed error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch feed' });
