@@ -67,7 +67,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:
 .btn{padding:8px 16px;border-radius:var(--radius);font-size:.85rem;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--bg);color:var(--text);transition:all .15s}
 .btn:hover{background:var(--bg2)}
 .btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.btn-primary:hover{opacity:.9}
+.btn-primary:hover{background:var(--accent);opacity:.9}
 .btn-sm{padding:5px 10px;font-size:.78rem}
 .positive{color:var(--green)}.negative{color:var(--red)}
 .mono{font-family:var(--mono)}

@@ -100,6 +100,45 @@ describe('ReplayRound', () => {
     expect(screen.queryByRole('button', { name: 'Next chart' })).toBeNull();
   });
 
+  it('shows two decimals where one would read 1.5', () => {
+    setup({ reveal: { ...reveal, returnPct: 1.53 } });
+    expect(screen.getByRole('heading', { name: /rose 1\.53%/ })).toBeTruthy();
+  });
+
+  it('does not call onNext while busy', () => {
+    const onNext = vi.fn();
+    const { onCall, rerender } = setup({ reveal, onNext, busy: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Next chart' }));
+    expect(onNext).not.toHaveBeenCalled();
+    rerender(<ReplayRound round={round} onCall={onCall} reveal={reveal} onNext={onNext} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next chart' }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses the question when a round replaces another, not on first mount', () => {
+    const { onCall, rerender } = setup();
+    expect(document.activeElement).toBe(document.body);
+    rerender(<ReplayRound round={{ ...round, id: 'r2' }} onCall={onCall} />);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
+  });
+
+  it('takes keys only while on screen', () => {
+    let notify;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb) { notify = cb; }
+      observe() {}
+      disconnect() {}
+    });
+    const { onCall } = setup();
+    notify([{ isIntersecting: false }]);
+    press('1');
+    expect(onCall).not.toHaveBeenCalled();
+    notify([{ isIntersecting: true }]);
+    press('1');
+    expect(onCall).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('starts clean on the next round', () => {
     const { onCall, rerender } = setup();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'old' } });

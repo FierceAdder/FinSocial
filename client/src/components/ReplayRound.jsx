@@ -10,7 +10,9 @@ const CALLS = [
 const NAME = { UP: 'Up', FLAT: 'Flat', DOWN: 'Down' };
 
 function resultText({ returnPct, outcome, direction, correct }) {
-  const size = `${Math.abs(returnPct).toFixed(1)}%`;
+  const abs = Math.abs(returnPct);
+  // "rose 1.5%" would contradict Flat's "1.5% or less", so show the second decimal there.
+  const size = `${abs.toFixed(abs.toFixed(1) === '1.5' ? 2 : 1)}%`;
   const moved = outcome === 'UP' ? `rose ${size}`
     : outcome === 'DOWN' ? `fell ${size}`
       : `stayed flat (${returnPct > 0 ? '+' : returnPct < 0 ? '-' : ''}${size})`;
@@ -51,10 +53,13 @@ function Crowd({ crowd, outcome }) {
   );
 }
 
-function Round({ round, onCall, reveal, onNext, busy, error }) {
+function Round({ round, onCall, reveal, onNext, busy, error, replaced }) {
   const [choice, setChoice] = useState(null);
   const [reason, setReason] = useState('');
   const headingRef = useRef(null);
+  const sectionRef = useRef(null);
+  const questionRef = useRef(null);
+  const onScreen = useRef(!window.IntersectionObserver);
   const revealed = Boolean(reveal);
   const result = revealed ? resultText(reveal) : null;
 
@@ -64,8 +69,23 @@ function Round({ round, onCall, reveal, onNext, busy, error }) {
     onCall({ direction, reason: reason.trim() || null });
   };
 
+  // "Next chart" unmounts with the old round; without this, focus falls to the body.
+  useEffect(() => {
+    if (replaced) questionRef.current.focus();
+  }, [replaced]);
+
+  useEffect(() => {
+    if (!window.IntersectionObserver) return undefined;
+    const observer = new window.IntersectionObserver((entries) => {
+      onScreen.current = entries.at(-1).isIntersecting;
+    });
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     const onKey = (e) => {
+      if (!onScreen.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       const picked = CALLS[['1', '2', '3'].indexOf(e.key)];
@@ -75,15 +95,18 @@ function Round({ round, onCall, reveal, onNext, busy, error }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // The result takes the place of the buttons, so it is already on screen: do not scroll away from the chart.
+  // Scroll only as far as needed to show the result, so the chart stays in view while its candles draw.
   useEffect(() => {
-    if (revealed) headingRef.current.focus({ preventScroll: true });
+    if (!revealed) return;
+    headingRef.current.focus({ preventScroll: true });
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    headingRef.current.parentElement.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }, [revealed]);
 
   return (
-    <section className="replay">
+    <section className="replay" ref={sectionRef}>
       <header>
-        <h2>What happens over the next 5 trading days?</h2>
+        <h2 ref={questionRef} tabIndex={-1}>What happens over the next 5 trading days?</h2>
         <p>This is a real Indian company&rsquo;s share price, with the name and dates hidden.</p>
       </header>
 
@@ -165,7 +188,14 @@ function Round({ round, onCall, reveal, onNext, busy, error }) {
                 Our computer model guessed {NAME[reveal.model.direction]}. It was {reveal.model.correct ? 'right' : 'wrong'}.
               </p>
             )}
-            {onNext && <button type="button" className="btn btn-primary replay-next" onClick={onNext}>Next chart</button>}
+            {onNext && <button
+                type="button"
+                className="btn btn-primary replay-next"
+                aria-disabled={busy || undefined}
+                onClick={() => { if (!busy) onNext(); }}
+              >
+                Next chart
+              </button>}
           </div>
         </div>
       )}
@@ -175,5 +205,8 @@ function Round({ round, onCall, reveal, onNext, busy, error }) {
 
 // Keyed by round so the choice and reason never carry over to the next chart.
 export default function ReplayRound(props) {
-  return <Round key={props.round.id} {...props} />;
+  const { id } = props.round;
+  const [seen, setSeen] = useState({ id, replaced: false });
+  if (seen.id !== id) setSeen({ id, replaced: true });
+  return <Round key={id} {...props} replaced={seen.replaced} />;
 }

@@ -1,5 +1,5 @@
 .replay{width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.replay h2{font-size:1.5rem;font-weight:800;line-height:1.25;letter-spacing:-.02em;text-wrap:balance}
+.replay h2{outline:none;font-size:1.5rem;font-weight:800;line-height:1.25;letter-spacing:-.02em;text-wrap:balance}
 .replay header p{margin-top:4px;color:var(--text2)}
 .replay ::selection{background:var(--accent);color:#fff}
 .replay-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -53,6 +53,7 @@
 .is-answer .replay-track span{background:var(--text)}
 .replay-details>.replay-next{align-self:stretch;margin-top:4px;min-height:44px;padding-top:8px;padding-bottom:8px;border-top:1px solid var(--accent);font-size:.95rem;transition:transform 160ms cubic-bezier(.23,1,.32,1)}
 .replay-next:active{transform:scale(.97)}
+.replay-details>.replay-next[aria-disabled=true]{opacity:.5;cursor:progress;transform:none}
 @media(min-width:600px){.replay-details>.replay-next{align-self:flex-start;min-width:180px}}
 
 .replay-record{width:100%;max-width:760px;margin:0 auto;padding-top:16px;border-top:1px solid var(--border);font-variant-numeric:tabular-nums}
@@ -60,10 +61,10 @@
 .replay-record p{max-width:65ch;margin-top:4px}
 
 /* Reveal order: outcome candles (ends at 480ms), then the result sentence, then the details. */
-.replay-outcome{transform-box:fill-box;transform-origin:center;animation:replay-draw 240ms cubic-bezier(0.23,1,0.32,1) backwards}
+.replay-outcome{animation:replay-draw 240ms cubic-bezier(0.23,1,0.32,1) backwards}
 .replay-result{animation:replay-rise 240ms cubic-bezier(0.23,1,0.32,1) 480ms backwards}
 .replay-details{animation:replay-rise 240ms cubic-bezier(0.23,1,0.32,1) 640ms backwards}
-@keyframes replay-draw{from{opacity:0;transform:scaleY(.4)}}
+@keyframes replay-draw{from{opacity:0}}
 @keyframes replay-rise{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){
   .replay-outcome,.replay-result,.replay-details{animation:none}
