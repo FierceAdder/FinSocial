@@ -54,6 +54,22 @@ const type = (text) => {
 };
 
 describe('Tribe', () => {
+  it('creates one poll on a double Enter, and reports a failure in the room if the form was closed', async () => {
+    let fail;
+    api.post.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /Create Poll/ }));
+    fireEvent.change(screen.getByLabelText('Poll Question'), { target: { value: 'Up or down?' } });
+    fireEvent.change(screen.getByLabelText(/^Options/), { target: { value: 'Up, Down' } });
+    const form = screen.getByLabelText('Poll Question').closest('form');
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => fail(new Error('down')));
+    expect(screen.getByRole('alert')).toHaveTextContent('Your poll for #Alpha was not created.');
+  });
+
   it('leaves @finbot to the server', async () => {
     sendChatMessage.mockResolvedValue(null);
     await open();

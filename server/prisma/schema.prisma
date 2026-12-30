@@ -26,6 +26,7 @@ model User {
   notificationToken String?
   lastSeenAt        DateTime?
   createdAt         DateTime           @default(now())
+  firstStepsDismissedAt DateTime?
   // Blind Replay: the round served and not yet called, so a refresh cannot skip it.
   pendingRoundId    String?
   pendingRound      ReplayRound?       @relation(fields: [pendingRoundId], references: [id], onDelete: SetNull)

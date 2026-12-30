@@ -11,6 +11,7 @@ import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
 import Leaderboard from '../components/Leaderboard';
 import PageState from '../components/PageState';
+import FirstSteps from '../components/FirstSteps';
 import SignalSummary from '../components/SignalSummary';
 import { APP_BASE } from '../constants/routes';
 import { DASHBOARD_EXCLUDED_TICKERS } from '../constants/dashboard';
@@ -66,6 +67,9 @@ const Home = () => {
   const [signalsError, setSignalsError] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // undefined until known, null when the card stays away. The dashboard waits a little for it, so the card never pushes the page down.
+  const [firstSteps, setFirstSteps] = useState(() => (getDashboardCache().firstStepsHidden ? null : getDashboardCache().firstSteps));
+  const titleRef = useRef(null);
   const [stocksState, setStocksState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
   const [feedState, setFeedState] = useState(cachedInit?.feedItems?.length ? 'ok' : 'loading');
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
@@ -235,6 +239,37 @@ const Home = () => {
   }, [user?.id, applyStocks, persistDashboard, attempt]);
 
   useEffect(() => {
+    if (getDashboardCache().firstStepsHidden) return undefined;
+    let cancelled = false;
+    apiClient.get('/auth/first-steps')
+      .then((r) => {
+        if (cancelled) return;
+        const s = r.data;
+        // Dismissed or finished stays that way, so later visits do not ask again.
+        const firstStepsHidden = Boolean(s.dismissed || (s.playedRound && s.askedQuestion && s.placedTrade));
+        // fetchedAt is kept: this says nothing about how old the rest of the dashboard is.
+        persistDashboard({ firstSteps: s, firstStepsHidden, fetchedAt: getDashboardCache().fetchedAt });
+        // null means the page was already shown without the card.
+        setFirstSteps((shown) => (shown === null ? null : s));
+      })
+      .catch(() => { if (!cancelled) setFirstSteps((shown) => shown ?? null); });
+    return () => { cancelled = true; };
+  }, [user?.id, attempt, persistDashboard]);
+
+  const dashboardReady = Boolean(portfolioStats);
+  useEffect(() => {
+    if (!dashboardReady || firstSteps !== undefined) return undefined;
+    const grace = setTimeout(() => setFirstSteps(null), 1500);
+    return () => clearTimeout(grace);
+  }, [dashboardReady, firstSteps]);
+
+  const hideFirstSteps = () => {
+    persistDashboard({ firstStepsHidden: true });
+    setFirstSteps(null);
+    titleRef.current?.focus(); // the button that had focus is gone
+  };
+
+  useEffect(() => {
     loadSignals(); // cached cards show meanwhile; their vote counts may be out of date
   }, [user?.id, loadSignals]);
 
@@ -352,7 +387,7 @@ const Home = () => {
     setAttempt((n) => n + 1);
   };
 
-  if (!portfolioStats) {
+  if (!portfolioStats || firstSteps === undefined) {
     return (
       <div className="page fade-in" id="homePage">
         <h1 className="page-title">Dashboard</h1>
@@ -373,8 +408,10 @@ const Home = () => {
 
   return (
     <div className="page fade-in" id="homePage">
-      <h1 className="page-title">Dashboard</h1>
-      
+      <h1 className="page-title" ref={titleRef} tabIndex={-1}>Dashboard</h1>
+
+      <FirstSteps steps={firstSteps} onDismissed={hideFirstSteps} />
+
       {/* Stats */}
       <div className="home-stats">
         <div className="card stat-card">

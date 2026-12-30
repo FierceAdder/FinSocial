@@ -29,6 +29,7 @@ const Hindsight = () => {
   const [currentPrice, setCurrentPrice] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [tickers, setTickers] = useState(
     isHindsightTickersFresh(user?.id) ? getHindsightTickersCache() : [],
   );
@@ -87,6 +88,7 @@ const Hindsight = () => {
   const loadHistory = async () => {
     const asked = scenario.current;
     setResult(null);
+    setLoadError('');
     const cached = getHindsightHistoryCache(selectedTicker);
     const silent = cached?.history?.length && isHindsightHistoryFresh(selectedTicker, user?.id);
     if (silent) {
@@ -103,7 +105,7 @@ const Hindsight = () => {
       setCachedChartForTicker(selectedTicker, { base: hist });
       if (scenario.current === asked) applyHistoryToState(hist, r.data.price, tickers);
     } catch {
-      alert('Failed to load history for this stock');
+      setLoadError('We could not load history for this stock. Try again.');
     } finally {
       setLoading(false);
     }
@@ -185,6 +187,7 @@ const Hindsight = () => {
           >
             {loading ? 'Loading history...' : 'Load historical view'}
           </button>
+          {loadError && <p className="form-error" role="alert">{loadError}</p>}
         </div>
 
         {tradeDate && (
