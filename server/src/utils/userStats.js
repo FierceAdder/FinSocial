@@ -34,4 +34,4 @@ function buildUserTradingStats(user) {
   };
 }
 
-module.exports = { buildUserTradingStats, holdingPrice, computeWinRatioFromTrades };
+module.exports = { buildUserTradingStats, holdingPrice };

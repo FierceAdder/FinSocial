@@ -13,6 +13,7 @@ import { useSocket } from '../hooks/useSocket';
 import { sendChatMessage } from '../utils/sendChatMessage';
 import TribePollCard from '../components/TribePollCard';
 import FinBotMessage from '../components/FinBotMessage';
+import MentorBadge from '../components/MentorBadge';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -460,7 +461,7 @@ const Tribe = () => {
                               <div className="msg-meta">
                                 <span className="msg-sender">
                                   {name || 'User'}
-                                  {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                  {verified && <MentorBadge />}
                                 </span>
                                 <span className="msg-time">{formatTime(msg.timestamp)}</span>
                               </div>
@@ -496,7 +497,7 @@ const Tribe = () => {
                             <div className="msg-meta">
                               <span className="msg-sender">
                                 {name || 'User'}
-                                {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                {verified && <MentorBadge />}
                               </span>
                               <span className="msg-time">{formatTime(msg.timestamp)}</span>
                             </div>

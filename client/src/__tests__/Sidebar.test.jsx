@@ -15,16 +15,14 @@ const show = (extra) => {
 };
 
 describe('Sidebar badge', () => {
-  it('does not call an advanced but unverified user verified', () => {
+  it('does not call an advanced but user without the badge a mentor', () => {
     show({ isVerified: false });
-    expect(screen.queryByText('Verified Trader')).toBeNull();
-    expect(screen.queryByTitle('Verified Trader')).toBeNull();
+    expect(screen.queryByText('Mentor')).toBeNull();
     expect(screen.getByText('Advanced')).toBeTruthy();
   });
 
-  it('shows the badge to a verified user', () => {
+  it('shows the badge to a mentor', () => {
     show({ isVerified: true });
-    expect(screen.getByText('Verified Trader')).toBeTruthy();
-    expect(screen.getByTitle('Verified Trader')).toBeTruthy();
+    expect(screen.getByText('Mentor').title).toMatch(/Blind Replay calls/);
   });
 });

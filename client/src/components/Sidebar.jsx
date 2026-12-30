@@ -4,6 +4,7 @@ import { useLogout } from '../hooks/useLogout';
 import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle } from 'lucide-react';
 import { APP_BASE } from '../constants/routes';
 import MarketDate from './MarketDate';
+import MentorBadge from './MentorBadge';
 
 
 const Sidebar = ({ onNotifClick, mobileOpen }) => {
@@ -69,9 +70,8 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
           <div className="profile-meta">
             <strong>
               {user.firstName} {user.lastName}
-              {user.isVerified && <span className="verified-badge" title="Verified Trader">✓</span>}
             </strong>
-            <span>{user.isVerified ? 'Verified Trader' : user.experienceLevel === 'advanced' ? 'Advanced' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
+            <span>{user.isVerified ? <MentorBadge /> : user.experienceLevel === 'advanced' ? 'Advanced' : user.experienceLevel === 'intermediate' ? 'Intermediate' : 'Beginner'}</span>
           </div>
           <button
             className="logout-btn"

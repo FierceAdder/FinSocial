@@ -37,6 +37,14 @@ function App() {
       apiClient.get('/notifications/unread-count')
         .then((r) => setUnreadCount(r.data.count || 0))
         .catch(() => {});
+      // The stored user goes stale (the Mentor badge changes), so read it again. The token stays.
+      const { token, setUser } = useStore.getState();
+      apiClient.get('/auth/me')
+        .then((r) => {
+          const { user, token: now } = useStore.getState();
+          if (now === token && r.data?.id) setUser({ ...user, ...r.data });
+        })
+        .catch(() => {});
     } else {
       disconnectSocket();
     }

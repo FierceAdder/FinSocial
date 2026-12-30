@@ -19,7 +19,6 @@ const emptyCache = () => ({
     signalStats: null,
     signalsReady: false,
     newsArticles: [],
-    leaderboardData: {},
   },
   stocks: {
     listFetchedAt: 0,
@@ -123,9 +122,6 @@ export function setHomeCache(partial) {
       ...cache.home,
       ...partial,
       fetchedAt: partial.fetchedAt ?? Date.now(),
-      leaderboardData: partial.leaderboardData
-        ? { ...cache.home.leaderboardData, ...partial.leaderboardData }
-        : cache.home.leaderboardData,
     },
   };
   if (partial.chartBaseHistory?.length && chartTicker) {
@@ -153,7 +149,6 @@ export function homeCacheSnapshot() {
     signalStats: h.signalStats,
     signalsReady: h.signalsReady,
     newsArticles: h.newsArticles,
-    leaderboardData: h.leaderboardData,
   };
 }
 
