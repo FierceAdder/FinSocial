@@ -18,6 +18,7 @@ import {
 import MarketChart from '../components/MarketChart';
 import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
+import SignalSummary from '../components/SignalSummary';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
@@ -151,8 +152,11 @@ const Stocks = () => {
   }, [user?.id, attempt]);
 
   const detailFetchRef = useRef(null);
+  // The ticker on screen: an answer for any other one arrived too late to show.
+  const tickerRef = useRef(ticker);
 
   useEffect(() => {
+    tickerRef.current = ticker;
     if (!ticker) {
       setSelectedStock(null);
       return;
@@ -177,21 +181,21 @@ const Stocks = () => {
     apiClient
       .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange } })
       .then((r) => {
-        setSelectedStock(r.data);
         setCachedChartForTicker(ticker, { base: r.data.history || [] });
         setStockDetailCache(ticker, { detail: r.data, sentiment: cached?.sentiment });
+        if (tickerRef.current === ticker) setSelectedStock(r.data);
       })
-      .catch(() => setDetailFailed(true))
+      .catch(() => { if (tickerRef.current === ticker) setDetailFailed(true); })
       .finally(() => {
         if (detailFetchRef.current === ticker) detailFetchRef.current = null;
-        setChartLoading(false);
+        if (tickerRef.current === ticker) setChartLoading(false);
       });
 
     apiClient.get(`/stocks/${encodeURIComponent(ticker)}/sentiment`).then((r) => {
-      setSentiment(r.data);
       const prev = getStockDetailCache(ticker);
       setStockDetailCache(ticker, { detail: prev?.detail, sentiment: r.data });
-    }).catch(() => setSentimentFailed(true));
+      if (tickerRef.current === ticker) setSentiment(r.data);
+    }).catch(() => { if (tickerRef.current === ticker) setSentimentFailed(true); });
   }, [ticker, user?.id, attempt]);
 
   useEffect(() => {
@@ -213,11 +217,11 @@ const Stocks = () => {
       apiClient
         .get(`/stocks/${encodeURIComponent(ticker)}`, { params: { range: chartRange } })
         .then((r) => {
-          setSelectedStock(r.data);
           setCachedChartForTicker(ticker, { base: r.data.history || [] });
+          if (tickerRef.current === ticker) setSelectedStock(r.data);
         })
         .catch(() => {})
-        .finally(() => setChartLoading(false));
+        .finally(() => { if (tickerRef.current === ticker) setChartLoading(false); });
     }
   }, [ticker, chartRange]);
 
@@ -236,7 +240,7 @@ const Stocks = () => {
   const handleSentimentVote = async (vote) => {
     try {
       const r = await apiClient.post(`/stocks/${encodeURIComponent(ticker)}/sentiment`, { vote });
-      setSentiment((prev) => ({ ...prev, ...r.data }));
+      if (tickerRef.current === ticker) setSentiment((prev) => ({ ...prev, ...r.data }));
     } catch {
       /* ignore vote failure */
     }
@@ -267,7 +271,6 @@ const Stocks = () => {
   if (ticker) {
     const s = selectedStock;
     const pl = s.change >= 0;
-    const sig = s.latestSignal;
 
     const chartData = historyToChartData(s.history || [], chartRange);
 
@@ -359,118 +362,63 @@ const Stocks = () => {
           </div>
         </div>
 
-        {/* Sentiment Meter */}
         <div className="card" style={{ marginTop: '16px' }}>
-          <div className="card-title">Community Sentiment</div>
+          <h3 className="card-title">Signal</h3>
+          <SignalSummary signal={s.latestSignal} />
+          {s.latestSignal?.source === 'model' && s.latestSignal.rsi != null && (
+            <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '0.78rem', color: 'var(--text3)' }}>
+              <span>RSI: <strong>{s.latestSignal.rsi.toFixed(1)}</strong></span>
+              <span>MACD: <strong>{s.latestSignal.macd?.toFixed(3)}</strong></span>
+            </div>
+          )}
+        </div>
+
+        <div className="card" style={{ marginTop: '16px' }}>
+          <div className="card-title">Community votes</div>
           {!sentiment && (
-            <PageState error={sentimentFailed && 'Sentiment is not available right now.'} onRetry={retry}>
-              Loading sentiment…
+            <PageState error={sentimentFailed && 'Community votes are not available right now.'} onRetry={retry}>
+              Loading votes…
             </PageState>
           )}
           {sentiment && (
             <>
-              <div className="sentiment-meter">
-                <div className="sentiment-bar">
-                  <div className="sentiment-fill bullish" style={{ width: `${sentiment.bullish}%` }} />
-                  <div className="sentiment-fill neutral" style={{ width: `${sentiment.neutral}%` }} />
-                  <div className="sentiment-fill bearish" style={{ width: `${sentiment.bearish}%` }} />
+              {sentiment.total > 0 ? (
+                <div className="sentiment-meter">
+                  <div className="sentiment-bar">
+                    <div className="sentiment-fill bullish" style={{ width: `${sentiment.bullish}%` }} />
+                    <div className="sentiment-fill neutral" style={{ width: `${sentiment.neutral}%` }} />
+                    <div className="sentiment-fill bearish" style={{ width: `${sentiment.bearish}%` }} />
+                  </div>
+                  <div className="sentiment-labels">
+                    <span className="sentiment-label positive">Bullish {sentiment.bullish}%</span>
+                    <span className="sentiment-label" style={{ color: 'var(--text3)' }}>Neutral {sentiment.neutral}%</span>
+                    <span className="sentiment-label negative">Bearish {sentiment.bearish}%</span>
+                  </div>
                 </div>
-                <div className="sentiment-labels">
-                  <span className="sentiment-label positive">🟢 Bullish {sentiment.bullish}%</span>
-                  <span className="sentiment-label" style={{ color: 'var(--text3)' }}>⚪ Neutral {sentiment.neutral}%</span>
-                  <span className="sentiment-label negative">🔴 Bearish {sentiment.bearish}%</span>
-                </div>
-              </div>
+              ) : (
+                <p style={{ fontSize: '.85rem', color: 'var(--text2)' }}>No votes yet</p>
+              )}
               <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
                 {['bullish', 'neutral', 'bearish'].map((v) => (
                   <button
                     key={v}
                     className={`btn btn-sm ${sentiment.userVote === v ? 'btn-primary' : ''}`}
+                    aria-pressed={sentiment.userVote === v}
                     onClick={() => handleSentimentVote(v)}
                     style={{ flex: 1 }}
                   >
-                    {v === 'bullish' ? '🟢 Bullish' : v === 'neutral' ? '⚪ Neutral' : '🔴 Bearish'}
+                    {v[0].toUpperCase() + v.slice(1)}
                   </button>
                 ))}
               </div>
               {sentiment.total > 0 && (
                 <div style={{ fontSize: '0.75rem', color: 'var(--text3)', marginTop: '8px' }}>
-                  Based on {sentiment.total} community votes
+                  From {sentiment.total} {sentiment.total === 1 ? 'vote' : 'votes'}
                 </div>
               )}
             </>
           )}
         </div>
-
-        {/* Signal */}
-        {sig && (
-          <div className="analysis-grid mt-4">
-            <div className="ai-card">
-              <div className="card-title">
-                Signal: <span className={sig.verdict === 'BUY' ? 'positive' : sig.verdict === 'SELL' ? 'negative' : ''}>
-                  {sig.verdict}
-                </span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text3)', marginLeft: '8px' }}>
-                  {sig.confidence}% confidence
-                </span>
-              </div>
-              <div className="conf-bar" style={{ marginBottom: '8px' }}>
-                {(sig.buyProb != null && sig.sellProb != null) ? (
-                  <>
-                    <div style={{ display: 'flex', gap: '2px', height: '6px', borderRadius: '3px', overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.round(sig.sellProb * 100)}%`, background: 'var(--red)', borderRadius: '3px 0 0 3px' }} />
-                      <div style={{ width: `${Math.round(sig.holdProb * 100)}%`, background: 'var(--text3)' }} />
-                      <div style={{ width: `${Math.round(sig.buyProb * 100)}%`, background: 'var(--green)', borderRadius: '0 3px 3px 0' }} />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.7rem', color: 'var(--text3)', marginTop: '4px' }}>
-                      <span className="negative">SELL {Math.round(sig.sellProb * 100)}%</span>
-                      <span>HOLD {Math.round(sig.holdProb * 100)}%</span>
-                      <span className="positive">BUY {Math.round(sig.buyProb * 100)}%</span>
-                    </div>
-                  </>
-                ) : (
-                  <div className="conf-bar-fill" style={{ width: `${sig.confidence}%` }} />
-                )}
-              </div>
-              {sig.communityScore != null && (
-                <div className="signal-community-row" style={{ marginBottom: '12px' }}>
-                  <span className="signal-community-label">👥 Community</span>
-                  <div className="signal-community-bar">
-                    <div
-                      className="signal-community-fill"
-                      style={{
-                        width: `${sig.communityScore}%`,
-                        background: sig.communityScore >= 60 ? 'var(--green)' :
-                                    sig.communityScore <= 40 ? 'var(--red)' : 'var(--text3)'
-                      }}
-                    />
-                  </div>
-                  <span className="signal-community-pct mono">
-                    {sig.communityScore}%{sig.sentimentTotal > 0 ? ` (${sig.sentimentTotal})` : ''}
-                  </span>
-                </div>
-              )}
-              <p style={{ fontSize: '.85rem', color: 'var(--text2)', lineHeight: 1.6 }}>{sig.reasoning}</p>
-              {sig.rsi && (
-                <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '0.78rem', color: 'var(--text3)' }}>
-                  <span>RSI: <strong>{sig.rsi?.toFixed(1)}</strong></span>
-                  <span>MACD: <strong>{sig.macd?.toFixed(3)}</strong></span>
-                </div>
-              )}
-            </div>
-            <div className="card">
-              <div className="card-title">Trade Reasoning from Community</div>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text2)' }}>
-                <p>Recent community trades in <strong>{s.displayTicker}</strong> show{' '}
-                {sentiment?.verdict === 'Bullish' ? 'bullish' : sentiment?.verdict === 'Bearish' ? 'bearish' : 'mixed'} sentiment.
-                </p>
-                <p style={{ marginTop: '8px' }}>
-                  Use the Trade button above to place a virtual trade. Add a reason to contribute to collective intelligence!
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -510,7 +458,7 @@ const Stocks = () => {
                 : 'Your watchlist is empty. Tap a star to add a stock.'}
             </PageState>
           ) : (
-            <table className="data-table">
+            <table className="data-table stocks-table">
               <thead>
                 <tr>
                   <th></th><th>Ticker</th><th>Company</th><th>Price</th><th>Change</th><th>Sector</th><th>Signal</th>
@@ -520,7 +468,6 @@ const Stocks = () => {
                 {filteredStocks.map((s) => {
                   const isW = watchlist.includes(s.ticker);
                   const pl = s.changePct >= 0;
-                  const sig = s.latestSignal;
                   return (
                     <tr key={s.ticker} onClick={() => setSearchParams({ ticker: s.ticker })}>
                       <td onClick={(e) => e.stopPropagation()}>
@@ -535,44 +482,7 @@ const Stocks = () => {
                         {pl ? '+' : ''}{s.changePct?.toFixed(2)}%
                       </td>
                       <td><span className="badge badge-gray">{s.sector || 'Unknown'}</span></td>
-                      <td>
-                        {sig ? (
-                          <span className="sig-tip-wrap">
-                            <span className={`badge ${sig.verdict === 'BUY' ? 'badge-green' : sig.verdict === 'SELL' ? 'badge-red' : 'badge-gray'}`}>
-                              {sig.verdict} {sig.confidence}%
-                            </span>
-                            {(sig.buyProb != null && sig.sellProb != null) && (
-                              <div className="sig-tip">
-                                <div className="sig-tip-title">5-day probability</div>
-                                <div className="sig-tip-row">
-                                  <span className="sig-tip-label positive">BUY</span>
-                                  <div className="sig-tip-bar-track">
-                                    <div className="sig-tip-bar-fill" style={{ width: `${Math.round(sig.buyProb * 100)}%`, background: 'var(--green)' }} />
-                                  </div>
-                                  <span className="sig-tip-pct">{Math.round(sig.buyProb * 100)}%</span>
-                                </div>
-                                <div className="sig-tip-row">
-                                  <span className="sig-tip-label" style={{ color: 'var(--text3)' }}>HLD</span>
-                                  <div className="sig-tip-bar-track">
-                                    <div className="sig-tip-bar-fill" style={{ width: `${Math.round(sig.holdProb * 100)}%`, background: 'var(--text3)' }} />
-                                  </div>
-                                  <span className="sig-tip-pct">{Math.round(sig.holdProb * 100)}%</span>
-                                </div>
-                                <div className="sig-tip-row">
-                                  <span className="sig-tip-label negative">SEL</span>
-                                  <div className="sig-tip-bar-track">
-                                    <div className="sig-tip-bar-fill" style={{ width: `${Math.round(sig.sellProb * 100)}%`, background: 'var(--red)' }} />
-                                  </div>
-                                  <span className="sig-tip-pct">{Math.round(sig.sellProb * 100)}%</span>
-                                </div>
-                                <div className="sig-tip-footer">{sig.source === 'xgboost' ? '🤖 ML · 5-day forward' : '📊 Heuristic'}</div>
-                              </div>
-                            )}
-                          </span>
-                        ) : (
-                          <span className={`badge ${pl ? 'badge-green' : 'badge-red'}`}>{pl ? 'BUY' : 'SELL'}</span>
-                        )}
-                      </td>
+                      <td className="signal-cell"><SignalSummary signal={s.latestSignal} /></td>
                     </tr>
                   );
                 })}

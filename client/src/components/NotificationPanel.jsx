@@ -6,7 +6,7 @@ import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 
 function targetFor({ type, payload }) {
-  if (type === 'price_alert' && payload?.ticker) return `${APP_BASE}/stocks?ticker=${encodeURIComponent(payload.ticker)}`;
+  if ((type === 'price_alert' || type === 'signal_alert') && payload?.ticker) return `${APP_BASE}/stocks?ticker=${encodeURIComponent(payload.ticker)}`;
   if (type === 'trade_alert') return `${APP_BASE}/portfolio`;
   if (type === 'forum_answer' && payload?.questionId) return `${APP_BASE}/forum/${payload.questionId}`;
   return null;

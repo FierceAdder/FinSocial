@@ -11,6 +11,59 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/** The model's own numbers, unmixed. */
+function modelRow(data) {
+  const { direction, swing } = data;
+  return {
+    source: 'model',
+    verdict: direction.call,
+    confidence: Math.round(direction[direction.call.toLowerCase()] * 100),
+    buyProb: direction.up,
+    holdProb: direction.flat,
+    sellProb: direction.down,
+    expectedSwing: swing.expected_pct,
+    usualSwing: swing.usual_pct,
+    swingLevel: swing.level,
+    asOf: new Date(data.as_of),
+    modelVersion: String(data.model_version),
+    reasoning: data.reasoning,
+    rsi: data.technicals?.rsi ?? null,
+    macd: data.technicals?.macd ?? null,
+  };
+}
+
+/** One transaction, so a stock is never without its row. */
+function replaceSignal(stockId, data) {
+  return prisma.$transaction([
+    prisma.signal.deleteMany({ where: { stockId } }),
+    prisma.signal.create({ data: { stockId, ...data } }),
+  ]);
+}
+
+/**
+ * About the size of the move only: the direction guess is too weak to notify anyone about.
+ * "6 times in 10" is share_of_moves_within_expected_pct (0.62) in ml-service/models/metrics.json.
+ */
+async function notifyWatchers(stock, row) {
+  const watchers = await prisma.watchlistItem.findMany({ where: { stockId: stock.id }, select: { userId: true } });
+  const name = stock.ticker.replace(/\.(NS|BO)$/, '');
+  for (const { userId } of watchers) {
+    const notification = await prisma.notification.create({
+      data: {
+        userId,
+        type: 'signal_alert',
+        title: `Bigger moves than usual expected: ${name}`,
+        body: `About 6 times in 10, it moves less than ${row.expectedSwing.toFixed(1)}% either way over 5 trading days. `
+          + `For this share, ${row.usualSwing.toFixed(1)}% is usual. This is about size, not direction.`,
+        payload: { ticker: stock.ticker },
+      },
+    });
+    notificationQueue.add({ notificationId: notification.id }).catch((err) => {
+      logger.warn('[Signals] Notification queue unavailable', { error: err.message });
+    });
+  }
+}
+
 /**
  * Run ML /predict for every stock, persist Signal rows, emit socket events.
  * Used by the Bull signal worker.
@@ -22,83 +75,44 @@ async function refreshAllSignals() {
 
   for (const stock of stocks) {
     try {
-      const { data } = await internalPost(
-        `${ML_URL}/predict`,
-        { ticker: stock.ticker },
-        { timeout: PREDICT_TIMEOUT_MS }
-      );
-
-      await prisma.signal.deleteMany({ where: { stockId: stock.id } });
-
-      // --- Community consensus (SentimentVote) ---
-      const sentRows = await prisma.sentimentVote.groupBy({
-        by: ['vote'],
-        where: { stockId: stock.id },
-        _count: { vote: true },
+      const previous = await prisma.signal.findFirst({
+        where: { stockId: stock.id, source: { in: ['model', 'no_signal'] } },
+        orderBy: { createdAt: 'desc' },
+        select: { swingLevel: true },
       });
-      const sentCounts = { bullish: 0, neutral: 0, bearish: 0 };
-      sentRows.forEach((r) => { sentCounts[r.vote] = r._count.vote; });
-      const sentimentTotal = sentCounts.bullish + sentCounts.neutral + sentCounts.bearish;
-      // bullish% 0-100; neutral prior (50) when no votes exist
-      const communityScore = sentimentTotal > 0
-        ? Math.round((sentCounts.bullish / sentimentTotal) * 100)
-        : 50;
-
-      // Composite: 70% ML signal, 30% community bullish sentiment
-      const mlConfidence  = data.confidence ?? 50;
-      const compositeConf = Math.round(mlConfidence * 0.70 + communityScore * 0.30);
-
-      // Append community sentence to ML reasoning
-      const sentLabel  = communityScore >= 60 ? 'Bullish' : communityScore <= 40 ? 'Bearish' : 'Neutral';
-      const sentSuffix = sentimentTotal > 0
-        ? `Community ${sentLabel} (${communityScore}% of ${sentimentTotal} vote${sentimentTotal !== 1 ? 's' : ''})`
-        : 'No community votes yet';
-      const reasoning = `${(data.reasoning || '').replace(/\.$/, '')}. ${sentSuffix}.`;
-
-      const signal = await prisma.signal.create({
-        data: {
-          stockId:        stock.id,
-          verdict:        data.verdict,
-          confidence:     compositeConf,
-          reasoning,
-          rsi:            data.technicals?.rsi  || null,
-          macd:           data.technicals?.macd || null,
-          buyProb:        data.buy_prob  != null ? data.buy_prob  : null,
-          holdProb:       data.hold_prob != null ? data.hold_prob : null,
-          sellProb:       data.sell_prob != null ? data.sell_prob : null,
-          communityScore,
-          sentimentTotal,
-          source:         data.model_used ? 'xgboost' : 'heuristic',
-        },
-        include: { stock: { select: { ticker: true, displayTicker: true } } },
-      });
-
-      if (compositeConf >= 70 && (data.verdict === 'BUY' || data.verdict === 'SELL')) {
-        try {
-          const watchlistUsers = await prisma.watchlistItem.findMany({
-            where: { stockId: stock.id },
-            select: { userId: true },
+      let data;
+      try {
+        ({ data } = await internalPost(
+          `${ML_URL}/predict`,
+          { ticker: stock.ticker },
+          { timeout: PREDICT_TIMEOUT_MS }
+        ));
+      } catch (err) {
+        // 422: the history cannot support a prediction, so the old one must go. Anything else keeps it.
+        if (err.response?.status === 422) {
+          await replaceSignal(stock.id, {
+            source: 'no_signal',
+            verdict: 'NONE',
+            confidence: 0,
+            reasoning: err.response.data?.error || 'No signal',
+            swingLevel: previous?.swingLevel ?? null, // so the next alert still needs a real change
           });
-          for (const { userId } of watchlistUsers) {
-            const notification = await prisma.notification.create({
-              data: {
-                userId,
-                type: 'signal_alert',
-                title: `${data.verdict} Signal: ${signal.stock.displayTicker}`,
-                body: `ML model signals ${data.verdict} with ${data.confidence}% confidence. ${data.reasoning || ''}`.trim(),
-              },
-            });
-            notificationQueue.add({ notificationId: notification.id }).catch((err) => {
-              logger.warn('[Signals] Notification queue unavailable', { error: err.message });
-            });
-          }
-        } catch (notifErr) {
-          logger.warn('[Signals] Watchlist notification failed', { error: notifErr.message });
         }
+        throw err;
+      }
+
+      const row = modelRow(data);
+      await replaceSignal(stock.id, row);
+
+      // Only a change to wild: a first prediction has nothing to change from.
+      if (row.swingLevel === 'wild' && previous?.swingLevel && previous.swingLevel !== 'wild') {
+        await notifyWatchers(stock, row).catch((err) => {
+          logger.warn('[Signals] Watchlist notification failed', { error: err.message });
+        });
       }
 
       updated += 1;
-      logger.info('[Signals] Saved', { ticker: stock.ticker, verdict: data.verdict });
+      logger.info('[Signals] Saved', { ticker: stock.ticker, level: row.swingLevel });
       await sleep(STOCK_DELAY_MS);
     } catch (err) {
       failed += 1;

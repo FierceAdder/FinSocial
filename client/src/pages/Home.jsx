@@ -10,6 +10,7 @@ import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
 import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
 import PageState from '../components/PageState';
+import SignalSummary from '../components/SignalSummary';
 import { APP_BASE } from '../constants/routes';
 import { DASHBOARD_EXCLUDED_TICKERS } from '../constants/dashboard';
 import { historyToChartData } from '../utils/chartHistory';
@@ -68,6 +69,8 @@ const Home = () => {
   const [attempt, setAttempt] = useState(0);
   const [lbAttempt, setLbAttempt] = useState(0);
   const [lbFailed, setLbFailed] = useState(false);
+  const [stocksState, setStocksState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
+  const [feedState, setFeedState] = useState(cachedInit?.feedItems?.length ? 'ok' : 'loading');
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
   const [chartStockOptions, setChartStockOptions] = useState(cachedInit?.chartStockOptions ?? []);
   const [chartTicker, setChartTicker] = useState(initTicker);
@@ -145,7 +148,7 @@ const Home = () => {
     }
   };
 
-  const applyDashboardBootstrap = useCallback((rawList, portfolioData, feedData, silent) => {
+  const applyStocks = useCallback((rawList, silent) => {
     const options = rawList.map((s) => ({
       ticker: s.ticker,
       label: s.displayTicker || s.ticker.replace(/\.NS$/i, ''),
@@ -162,13 +165,10 @@ const Home = () => {
     });
     const trending = list.slice(0, 8).map(toTickerRow);
     const top = list.length > 0 ? toTickerRow(list[0]) : null;
-    const nextFeed = Array.isArray(feedData) ? feedData.slice(0, 6) : [];
-
     setChartStockOptions(options);
     setTopStock(top);
     setTrendingTickers(trending);
-    if (portfolioData) setPortfolioStats(portfolioData);
-    setFeedItems(nextFeed);
+    setStocksState('ok');
 
     const cachedTicker = getDashboardCache().chartTicker
       || loadDashboardChartTicker(user?.id, FEATURED_STOCK_TICKER);
@@ -196,38 +196,49 @@ const Home = () => {
       chartStockOptions: options,
       trendingTickers: trending,
       topStock: top,
-      portfolioStats: portfolioData ?? null,
-      feedItems: nextFeed,
       chartTicker: resolvedTicker,
     });
     setStocksListCache({ list: rawList, userId: user?.id });
-    if (portfolioData) setPortfolioCache({ data: portfolioData, userId: user?.id });
   }, [user?.id]);
 
   useEffect(() => {
     let cancelled = false;
     const silent = isDashboardCacheFresh(user?.id) && hasDashboardContent();
 
-    Promise.all([
-      apiClient.get('/stocks'),
-      apiClient.get('/portfolio'),
-      apiClient.get('/feed'),
-    ])
-      .then(([stocksRes, portfolioRes, feedRes]) => {
-        if (cancelled) return;
-        const rawList = Array.isArray(stocksRes.data) ? stocksRes.data : [];
-        applyDashboardBootstrap(rawList, portfolioRes.data, feedRes.data, silent);
+    // Each answer fills its own panel, so one failure cannot blank the others.
+    apiClient.get('/stocks')
+      .then((r) => {
+        if (!cancelled) applyStocks(Array.isArray(r.data) ? r.data : [], silent);
+      })
+      .catch(() => {
+        if (!cancelled) setStocksState((s) => (s === 'ok' ? s : 'failed'));
+      });
+    apiClient.get('/portfolio')
+      .then((r) => {
+        if (cancelled || !r.data) return;
+        setPortfolioStats(r.data);
+        persistDashboard({ portfolioStats: r.data });
+        setPortfolioCache({ data: r.data, userId: user?.id });
       })
       .catch(() => {
         if (!cancelled) setLoadFailed(true);
       });
+    apiClient.get('/feed')
+      .then((r) => {
+        if (cancelled) return;
+        const nextFeed = Array.isArray(r.data) ? r.data.slice(0, 6) : [];
+        setFeedItems(nextFeed);
+        setFeedState('ok');
+        persistDashboard({ feedItems: nextFeed });
+      })
+      .catch(() => {
+        if (!cancelled) setFeedState((s) => (s === 'ok' ? s : 'failed'));
+      });
     return () => { cancelled = true; };
-  }, [user?.id, applyDashboardBootstrap, attempt]);
+  }, [user?.id, applyStocks, persistDashboard, attempt]);
 
   useEffect(() => {
-    const home = getDashboardCache();
-    if (isDashboardCacheFresh(user?.id) && home.signalsReady) return;
-    loadSignals();
+    loadSignals(); // cached cards show meanwhile; their vote counts may be out of date
   }, [user?.id, loadSignals]);
 
   const fetchChartBase = useCallback((ticker, silent = false, range = '2y') => {
@@ -338,9 +349,6 @@ const Home = () => {
     'signals:refreshed': () => {
       scheduleSignalsReload();
     },
-    'signal:new': (payload) => {
-      if (payload?.isDailyPick) scheduleSignalsReload();
-    },
   });
 
   const balance = portfolioStats?.balance ?? 0;
@@ -355,15 +363,15 @@ const Home = () => {
     chartTicker.replace(/\.NS$/i, '');
 
 
-  const signalVerdictClass = (verdict) => {
-    if (verdict === 'BUY') return 'dashboard-signal-chip--buy';
-    if (verdict === 'SELL') return 'dashboard-signal-chip--sell';
-    return 'dashboard-signal-chip--hold';
-  };
-
   const openStockPage = (tickerFull) => {
     if (!tickerFull) return;
     navigate(`${APP_BASE}/stocks?ticker=${encodeURIComponent(tickerFull)}`);
+  };
+
+  const retryPanels = () => {
+    setStocksState((s) => (s === 'failed' ? 'loading' : s));
+    setFeedState((s) => (s === 'failed' ? 'loading' : s));
+    setAttempt((n) => n + 1);
   };
 
   if (!portfolioStats) {
@@ -374,7 +382,7 @@ const Home = () => {
           error={loadFailed && 'We could not load your dashboard.'}
           onRetry={() => {
             setLoadFailed(false);
-            setAttempt((n) => n + 1);
+            retryPanels();
             loadSignals();
             loadNews();
             setLbAttempt((n) => n + 1);
@@ -414,14 +422,12 @@ const Home = () => {
           )}
         </div>
         <div className="card stat-card">
-          <div className="stat-val">
-            {signalStats != null ? `${signalStats.buy} BUY` : '—'}
-          </div>
+          <div className="stat-val mono">{signalStats?.total ? signalStats.wild : '—'}</div>
           <div className="stat-label">
-            Active Signals
+            Signal: bigger moves than usual
             {signalStats != null && (
               <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 400, marginTop: '2px' }}>
-                {signalStats.total} tracked · {signalStats.sell} SELL · {signalStats.hold} HOLD
+                {signalStats.total ? `of ${signalStats.total} shares with a signal` : 'No signal yet'}
               </span>
             )}
           </div>
@@ -489,6 +495,11 @@ const Home = () => {
             <h2 className="dashboard-section-title" style={{ marginBottom: '4px' }}>🔥 Trending on FinSocial</h2>
             <p className="dashboard-section-desc">Top 8 by daily % change</p>
           </div>
+        {trendingTickers.length === 0 && (
+          <PageState error={stocksState === 'failed' && 'We could not load stocks.'} onRetry={retryPanels}>
+            {stocksState === 'ok' ? 'No stocks are listed yet.' : 'Loading stocks…'}
+          </PageState>
+        )}
         <div className="trending-strip">
             {trendingTickers.map((t) => (
               <div
@@ -508,11 +519,11 @@ const Home = () => {
         <section className="card dashboard-signals-panel" aria-labelledby="dashboard-signals-heading" style={{ marginBottom: 0 }}>
           <div className="dashboard-section-head">
             <div>
-              <h2 id="dashboard-signals-heading" className="dashboard-section-title">ML signals</h2>
+              <h2 id="dashboard-signals-heading" className="dashboard-section-title">Signals</h2>
               <p className="dashboard-section-desc">
-                {signalStats != null
-                  ? `Showing ${signals.length} of ${signalStats.total} stored signals`
-                  : 'Stored buy, hold and sell signals'}
+                {signals.length > 0
+                  ? 'Largest expected moves over 5 trading days'
+                  : 'How big a move to expect from each share'}
               </p>
             </div>
           </div>
@@ -524,7 +535,7 @@ const Home = () => {
                   return (
                     <article
                       key={s.id || full}
-                      className={`dashboard-signal-chip ${signalVerdictClass(s.verdict)}`}
+                      className="dashboard-signal-chip"
                       onClick={() => openStockPage(full)}
                       onKeyDown={(e) => e.key === 'Enter' && openStockPage(full)}
                       role="button"
@@ -532,39 +543,22 @@ const Home = () => {
                     >
                       <div className="dashboard-signal-chip-top">
                         <span className="dashboard-signal-chip-ticker mono">{display}</span>
-                        <span className={`badge ${s.verdict === 'BUY' ? 'badge-green' : s.verdict === 'SELL' ? 'badge-red' : 'badge-gray'}`}>
-                          {s.verdict}
-                        </span>
                       </div>
-                      <div className="dashboard-signal-chip-conf mono">{s.confidence}% confidence</div>
-                      <div className="conf-bar" style={{ marginBottom: '8px' }}>
-                        <div className="conf-bar-fill" style={{ width: `${s.confidence}%` }} />
-                      </div>
-                      {s.communityScore != null && (
-                        <div className="signal-community-row" style={{ marginBottom: '8px' }}>
-                          <span className="signal-community-label">👥 Community</span>
-                          <div className="signal-community-bar">
-                            <div
-                              className="signal-community-fill"
-                              style={{
-                                width: `${s.communityScore}%`,
-                                background: s.communityScore >= 60 ? 'var(--green)' :
-                                            s.communityScore <= 40 ? 'var(--red)' : 'var(--text3)'
-                              }}
-                            />
-                          </div>
-                          <span className="signal-community-pct mono">
-                            {s.communityScore}%{s.sentimentTotal > 0 ? ` (${s.sentimentTotal})` : ''}
-                          </span>
-                        </div>
-                      )}
-                      <p className="dashboard-signal-chip-reason">{s.reasoning}</p>
+                      <SignalSummary signal={s} />
+                      <p className="signal-note">
+                        {s.sentimentTotal > 0
+                          ? `Community votes: ${s.communityScore}% bullish, from ${s.sentimentTotal}`
+                          : 'No votes yet'}
+                      </p>
                     </article>
                   );
                 })}
               </div>
           ) : (
-            <PageState error={signalsError && 'We could not load signals.'} onRetry={loadSignals}>
+            <PageState
+              error={signalsError && 'We could not load signals.'}
+              onRetry={() => { setSignalsError(false); setSignalsReady(false); loadSignals(); }}
+            >
               {!signalsReady ? 'Loading signals…' : 'No signals yet.'}
             </PageState>
           )}
@@ -594,9 +588,9 @@ const Home = () => {
           <div className="card-title">Community Feed</div>
           <div id="feedList" className="dashboard-feed-scroll">
             {feedItems.length === 0 ? (
-              <div style={{ padding: '16px', color: 'var(--text3)', fontSize: '0.85rem' }}>
-                No activity yet. Make your first trade!
-              </div>
+              <PageState error={feedState === 'failed' && 'We could not load the community feed.'} onRetry={retryPanels}>
+                {feedState === 'ok' ? 'No activity yet. Make your first trade!' : 'Loading the feed…'}
+              </PageState>
             ) : feedItems.map((f, idx) => {
               const payload = f.payload || {};
               const side = payload.side || 'BUY';

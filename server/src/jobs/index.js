@@ -27,9 +27,6 @@ const setupJobs = async () => {
   feedQueue.add({ type: 'fetch_news' }, daily('15 1 * * *'));
   feedQueue.add({ type: 'fetch_news' }, { delay: 8000 });
 
-  // Daily AI Stock Pick at 9 AM IST
-  feedQueue.add({ type: 'daily_pick' }, daily('0 9 * * *'));
-
   console.log('Background jobs initialized.');
 };
 
