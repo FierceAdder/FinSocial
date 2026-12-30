@@ -1,6 +1,6 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
-const { PERIOD_DAYS } = require('../services/standings');
+const { PERIOD_DAYS, BOARD_SIZE } = require('../services/standings');
 
 exports.getLeaderboard = async (req, res) => {
   try {
@@ -25,6 +25,7 @@ exports.getLeaderboard = async (req, res) => {
         },
       },
       orderBy: { rank: 'asc' },
+      take: BOARD_SIZE,
     });
 
     res.json(snapshots);

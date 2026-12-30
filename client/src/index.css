@@ -547,6 +547,9 @@ button.notif-item{cursor:pointer}
 
 /* ═══ VERIFIED BADGE ═══ */
 .mentor-badge{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--blue);color:#fff;font-size:.6rem;font-weight:700;line-height:1.6;vertical-align:middle;margin-left:4px}
+button.mentor-badge{border:0;font-family:var(--font);cursor:pointer}
+.mentor-tip{margin:auto;max-width:min(280px,90vw);padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:.8rem;font-weight:400;line-height:1.5;text-align:left;box-shadow:0 8px 30px rgba(0,0,0,.15)}
+.mentor-tip:not(:popover-open){display:none}
 .mentor-reason{font-size:.75rem;color:var(--text2);margin-top:2px}
 .profile-section-title{font-size:.9rem;font-weight:700;margin:16px 0 8px}
 .profile-replay p{font-size:.85rem;color:var(--text2)}

@@ -27,9 +27,9 @@ const show = (boards, myCalls = 0) => {
 describe('Leaderboard', () => {
   beforeEach(() => { api.get.mockReset(); });
 
-  it('says nobody has made 20 calls and links to Blind Replay', async () => {
+  it('says nobody is ranked and links to Blind Replay', async () => {
     show({});
-    expect(await screen.findByText(/Nobody has made 20 calls in the last 7 days/)).toBeTruthy();
+    expect(await screen.findByText(/Nobody is ranked yet/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Play Blind Replay' }).getAttribute('href')).toBe('/app/replay');
   });
 
@@ -40,10 +40,18 @@ describe('Leaderboard', () => {
     expect(await screen.findByText(/13 of 20 so far, all time\)\.$/)).toBeTruthy();
   });
 
-  it('does not ask for more calls from a player who has enough in all', async () => {
-    show({ weekly: [row('asha', 1)] }, 45);
-    expect(await screen.findByText(/It takes 20 calls made in the last 7 days/)).toBeTruthy();
-    expect(screen.queryByText(/more call/)).toBeNull();
+  it('tells a player with enough calls when they appear, on an empty board', async () => {
+    show({}, 20);
+    expect(await screen.findByText('The board updates every hour. You appear at the next update if you made 20 calls in the last 7 days.')).toBeTruthy();
+    expect(screen.getByText(/Nobody is ranked yet/)).toBeTruthy();
+    expect(screen.queryByText(/top 10|more call/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+    expect(await screen.findByText('The board updates every hour. You appear at the next update.')).toBeTruthy();
+  });
+
+  it('mentions the size of a board only when it is full', async () => {
+    show({ weekly: Array.from({ length: 10 }, (_, i) => row(`p${i}`, i + 1)) }, 45);
+    expect(await screen.findByText(/It shows the top 10, and takes 20 calls made in the last 7 days/)).toBeTruthy();
   });
 
   it('shows rate, calls and baseline, marks your row and the mentor', async () => {
@@ -51,7 +59,8 @@ describe('Leaderboard', () => {
     expect((await screen.findAllByText('58% right')).length).toBe(2);
     expect(screen.getAllByText('120 calls · baseline 41%').length).toBe(2);
     expect(screen.getByText('You').closest('a').className).toContain('lb-you');
-    expect(screen.getByText('Mentor').title).toBe('Mentor: why');
+    expect(screen.getByText('Mentor')).toBeTruthy();
+    expect(screen.getByText(/Mentor: beat the baseline by more than chance/)).toBeTruthy();
     expect(screen.queryByText(/not ranked|not on this board/)).toBeNull();
   });
 

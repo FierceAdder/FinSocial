@@ -5,7 +5,7 @@ const { scoreCalls } = require('./roundService');
 const { DAY_MS } = require('../utils/marketClock');
 
 const PERIOD_DAYS = { weekly: 7, monthly: 30, alltime: null };
-const BOARD_SIZE = 50;
+const BOARD_SIZE = 10;
 const MENTOR_CALLS = 100;
 const LOCK = 130013; // any fixed number: one standings run writes at a time
 
@@ -36,13 +36,18 @@ async function scoresSince(db, since) {
   }));
 }
 
-/** One player's all-time record. Below the scoring line only the number of calls is given. */
-async function recordFor(userId) {
+/** One player's all-time score. */
+async function scoreFor(userId) {
   const calls = await prisma.roundCall.findMany({
     where: { userId },
     select: { correct: true, round: { select: { outcome: true } } },
   });
-  const score = scoreCalls(calls.map((c) => ({ correct: c.correct, outcome: c.round.outcome })));
+  return scoreCalls(calls.map((c) => ({ correct: c.correct, outcome: c.round.outcome })));
+}
+
+/** The same, as shown to others: below the scoring line only the number of calls is given. */
+async function recordFor(userId) {
+  const score = await scoreFor(userId);
   return score.hitRate === null ? { n: score.n } : score;
 }
 
@@ -92,4 +97,4 @@ async function updateStandings(now = new Date()) {
   }, { maxWait: 10000, timeout: 60000 });
 }
 
-module.exports = { PERIOD_DAYS, rankPlayers, isMentor, recordFor, updateStandings };
+module.exports = { PERIOD_DAYS, BOARD_SIZE, rankPlayers, isMentor, scoreFor, recordFor, updateStandings };

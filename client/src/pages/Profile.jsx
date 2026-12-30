@@ -336,7 +336,7 @@ const Profile = () => {
           <div className="profile-hero-info">
             <div className="profile-hero-name">
               {fullName}
-              {isVerified && <MentorBadge reason={verifiedReason} />}
+              {isVerified && <MentorBadge plain={Boolean(verifiedReason)} />}
             </div>
             <div className="profile-hero-username">@{username}</div>
             {isVerified && verifiedReason && <p className="mentor-reason">Mentor: {verifiedReason}</p>}
