@@ -173,7 +173,7 @@ export default function Landing() {
         <section className="lp-section lp-wrap lp-split" aria-labelledby="lp-ask">
           <div>
             <h2 id="lp-ask">Ask the basic question</h2>
-            <p className="lp-lead">Ask anything in the Beginner&rsquo;s Lounge. If nobody has replied within 2&nbsp;minutes, FinBot, an automated helper, answers.</p>
+            <p className="lp-lead">Ask any question in the Beginner&rsquo;s Lounge. If nobody has replied within 2&nbsp;minutes, FinBot, an automated helper, answers.</p>
             <p>You can also post your trades and reasons under a pseudonym, and join topic rooms called Tribes.</p>
           </div>
           <figure className="lp-chat">

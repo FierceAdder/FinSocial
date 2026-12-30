@@ -66,6 +66,8 @@ function Round({
   const onScreen = useRef(!window.IntersectionObserver);
   // A round that replaces another puts its call buttons where "Next chart" was just clicked.
   const settled = useRef(!replaced);
+  // The reveal scrolls "Next chart" under a finger that may still be double tapping.
+  const nextSettled = useRef(false);
   const revealed = Boolean(reveal);
   const result = revealed ? resultText(reveal) : null;
   const locked = busy || Boolean(onLoadAnswer);
@@ -86,6 +88,17 @@ function Round({
   const click = (e, direction) => {
     if (e.detail > 1 || (e.detail === 1 && !settled.current)) return;
     call(direction);
+  };
+
+  useEffect(() => {
+    if (!revealed) return undefined;
+    const timer = setTimeout(() => { nextSettled.current = true; }, 500);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+
+  const next = (e) => {
+    if (busy || e.detail > 1 || (e.detail === 1 && !nextSettled.current)) return;
+    onNext();
   };
 
   // "Next chart" unmounts with the old round; without this, focus falls to the body.
@@ -138,7 +151,7 @@ function Round({
       <ReplayChart bars={round.bars} outcomeBars={reveal?.outcomeBars} revealed={revealed} />
 
       <p className="replay-sr" role="status" aria-live="polite">
-        {result ? [`${result.heading}. ${result.sentence}`, savedNote].filter(Boolean).join(' ') : busy ? 'Sending your call' : ''}
+        {result ? [`${result.heading}. ${result.sentence}`, savedNote].filter(Boolean).join(' ') : busy && !error ? 'Sending your call' : ''}
       </p>
 
       {!revealed ? (
@@ -149,12 +162,13 @@ function Round({
               rows={2}
               maxLength={280}
               value={reason}
-              readOnly={busy}
+              readOnly={locked}
               onChange={(e) => setReason(e.target.value)}
               placeholder="For example: it has been climbing for a month"
             />
           </label>
-          <div className="replay-calls">
+          {/* Locked with nothing loading: no progress cursor. */}
+          <div className={locked && !busy ? 'replay-calls is-locked' : 'replay-calls'}>
             {CALLS.map(({ direction, label, rule }, i) => (
               <button
                 key={direction}
@@ -225,7 +239,7 @@ function Round({
                 type="button"
                 className="btn btn-primary replay-next"
                 aria-disabled={busy || undefined}
-                onClick={() => { if (!busy) onNext(); }}
+                onClick={next}
               >
                 Next chart
               </button>}

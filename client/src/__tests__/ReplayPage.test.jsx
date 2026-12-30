@@ -89,9 +89,12 @@ describe('Replay page', () => {
     expect(await screen.findByText('Your call was saved, but the answer could not be loaded.')).toBeTruthy();
     up();
     const retry = screen.getByRole('button', { name: 'Load the answer' });
+    expect(screen.getByRole('textbox').readOnly).toBe(true);
+    expect(document.querySelector('.replay-calls.is-locked')).not.toBeNull();
     retry.focus();
     fireEvent.click(retry);
     fireEvent.click(retry);
+    expect(document.querySelector('.replay-calls.is-locked')).toBeNull();
     expect(document.activeElement).toBe(retry);
     expect(asked('/rounds/r1')).toBe(2);
     expect(api.post).toHaveBeenCalledTimes(1);
@@ -119,6 +122,7 @@ describe('Replay page', () => {
     fireEvent.click(retry);
     fireEvent.click(retry);
     expect(api.post).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText(/Sending your call/)).toHaveLength(1);
     expect(document.activeElement).toBe(retry);
     expect(retry.getAttribute('aria-disabled')).toBe('true');
     await act(async () => second.resolve({ data: answer('Infosys') }));
