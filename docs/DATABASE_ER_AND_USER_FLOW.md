@@ -184,6 +184,7 @@ erDiagram
     string type
     string refId
     json payload
+    string ticker
     boolean isPublic
     datetime createdAt
   }
@@ -346,9 +347,36 @@ erDiagram
   Stock ||--o{ CommunityCall : "stockId"
   CommunityCall ||--o{ CallBacking : "callId"
   User ||--o{ CallBacking : "userId"
-```
+  FeedEvent ||--o{ FeedReaction : "eventId"
+  User ||--o{ FeedReaction : "userId"
+  FeedEvent ||--o{ FeedComment : "eventId"
+  User ||--o{ FeedComment : "userId"
+  User ||--o{ TickerFollow : "userId"
+  Stock ||--o{ TickerFollow : "stockId"
 
-<!-- TODO(controller): add the feed reactions, comments and follows tables here, in the diagram and the notes. -->
+  FeedReaction {
+    string id PK
+    string eventId FK
+    string userId FK
+    string type
+    datetime createdAt
+  }
+
+  FeedComment {
+    string id PK
+    string eventId FK
+    string userId FK
+    string body
+    datetime createdAt
+  }
+
+  TickerFollow {
+    string id PK
+    string userId FK
+    string stockId FK
+    datetime createdAt
+  }
+```
 
 ## Notes
 
@@ -364,6 +392,8 @@ erDiagram
 - `RoundCall`: roundId, userId
 - `OosPrediction`: stockId, date, modelVersion
 - `CallBacking`: callId, userId
+- `FeedReaction`: eventId, userId (one reaction per person per post)
+- `TickerFollow`: userId, stockId
 - `CommunityCall`: userId, stockId, only while `status` is `open` (a partial index in the migration SQL, not in `schema.prisma`)
 
 **No foreign key, checked in code or not at all:**
@@ -371,6 +401,7 @@ erDiagram
 - `ForumVote.targetType` and `targetId` point at a question or an answer.
 - `TribePoll.createdBy` is a user id. Votes are inside the `votes` JSON.
 - `RoundCall.channelId` is the room whose card the call was made from, if any.
+- `FeedEvent.ticker` is the stock's `displayTicker`, copied from the post. Following a stock filters the feed by it.
 - `Trade.parentTradeId` is the copied trade, if any.
 - `Document` (text and embedding) and `NewsArticle` (tickers as a list) are not linked to `Stock`.
 

@@ -132,8 +132,8 @@ cd ~/finsocial-backup
 cat > count.sql <<'SQL'
 select 'User', count(*) from "User" union all select 'Trade', count(*) from "Trade" union all select 'PortfolioHolding', count(*) from "PortfolioHolding" union all select 'StockHistory', count(*) from "StockHistory" union all select 'ForumQuestion', count(*) from "ForumQuestion" union all select 'ChatMessage', count(*) from "ChatMessage" order by 1;
 SQL
-docker exec -i finsocial-restore-check psql -U postgres -d postgres -At < count.sql > dump-counts.txt
-docker run --rm -i -e DB_URL pgvector/pgvector:pg16 sh -c 'psql "$DB_URL" -At' < count.sql > live-counts.txt
+docker exec -i finsocial-restore-check psql -U postgres -d postgres -At < count.sql > dump-counts.part && mv dump-counts.part dump-counts.txt
+docker run --rm -i -e DB_URL pgvector/pgvector:pg16 sh -c 'psql "$DB_URL" -At' < count.sql > live-counts.part && mv live-counts.part live-counts.txt
 diff dump-counts.txt live-counts.txt && echo "counts match"
 docker stop finsocial-restore-check
 ```
@@ -143,6 +143,7 @@ If the live numbers differ, people used the app, or a price job ran, after the d
 3.6. Keep a second copy somewhere else (another disk or private storage). It holds user data. In `~/finsocial-backup`:
 
 ```bash
+cd ~/finsocial-backup
 chmod 400 before.dump
 cp -n before.dump ~/finsocial-before-copy.dump
 ```
@@ -283,7 +284,7 @@ So the old code gets the start command `node server.js` **before** it can start,
 
 1. Turn off every automatic deploy (**check this in the dashboard**): disable the CI/CD workflow in the repository's Actions tab, and turn off auto deploy on the three Render services and on Vercel.
 2. Remove `INTERNAL_SERVICE_KEY` from ml-service and gen-ai-service. The old core-api sends no key.
-3. On core-api, set the start command to `node server.js` (**check this in the dashboard**). This is safe for the new code too: it only skips migrations. If you cannot set it, suspend core-api, do not start the old version, and go to Rollback B step 3 to restore first.
+3. On core-api, set the start command to `node server.js` (**check this in the dashboard**). This is safe for the new code too: it only skips migrations. If you cannot set it, suspend core-api, point it at the old image from step 1 **while it is suspended**, do step 4 for the other services, and go to Rollback B step 3. Resume it only after the restore: the old start command is safe once the old database is back.
 4. Point core-api at the old image from step 1, then ml-service and gen-ai-service, and promote the old Vercel deployment (**check this in the dashboard**).
 
 **If Render builds from the repository** instead of running images, you cannot pick an image. Deploy the old commit by hand from each service (auto deploy still off). Set the start command to `node server.js` first, and check that the build command has `npx prisma generate` and no `prisma db push`.
@@ -300,7 +301,7 @@ curl -s "$API/api/stocks/RELIANCE.NS"
 Expected: the health line and a price. The old app runs on the upgraded database (rehearsed for startup, health, stocks, signals and leaderboard only). It shows live prices again, and the removed data does not come back.
 
 2. **Keep `node server.js` for as long as old code runs on this database.** Do not put the normal start command back.
-3. If you revert the merge on `main` (B step 8), do it before you turn automatic deploys on again, and leave the start command as it is. Before upgrading again, remove the override.
+3. If you revert the merge on `main` (B steps 8 and 9), leave the start command as it is. Before upgrading again, remove the override.
 
 ### B. Code and database (loses everything written since the backup)
 
@@ -313,7 +314,7 @@ cd ~/finsocial-backup
 docker run --rm -e DB_URL -v "$PWD":/backup pgvector/pgvector:pg16 sh -c 'test -n "$DB_URL" && pg_dump "$DB_URL" -Fc --no-owner --no-acl -f "/backup/current-$(date +%Y%m%d-%H%M%S).dump"' && echo "copy saved" || echo "NO copy: stop here"
 ```
 
-4. Restore. In `~/finsocial-backup`. Expected: `RESTORED`. The command first reads the whole dump and checks that it is from before the upgrade. Then it empties the database and loads the dump in **one transaction**, so a failure leaves the database as it was (rehearsed). A long list of `NOTICE: drop cascades` lines is normal.
+4. Restore. In `~/finsocial-backup`. Expected: `RESTORED`. **If you made `before-2.dump` in step 3.5, use it here:** replace `before.dump` with `before-2.dump` both times in the command. The command first reads the whole dump and checks that it is from before the upgrade. Then it empties the database and loads the dump in **one transaction**, so a failure leaves the database as it was (rehearsed). A long list of `NOTICE: drop cascades` lines is normal.
 
 ```bash
 cd ~/finsocial-backup
@@ -326,13 +327,14 @@ On `NOT restored`, read the error above it. No error above it means `DB_URL` is 
 
 ```bash
 cd ~/finsocial-backup
-docker run --rm -i -e DB_URL pgvector/pgvector:pg16 sh -c 'psql "$DB_URL" -At' < count.sql > restored-counts.txt
+docker run --rm -i -e DB_URL pgvector/pgvector:pg16 sh -c 'psql "$DB_URL" -At' < count.sql > restored-counts.part && mv restored-counts.part restored-counts.txt
 diff dump-counts.txt restored-counts.txt && echo "counts match"
 ```
 
 6. Resume core-api, still on `node server.js`, and run the two checks from A step 1.
 7. Now put the normal start command back (`sh entrypoint.sh`, or what you wrote down in step 1) and run the checks again. The old `prisma db push` finds a matching database.
-8. Revert the merge on `main`. From the repository root, with `MERGE` set to the id of the merge commit (for a squash merge, leave out `-m 1`):
+8. Turn the CI/CD workflow back on (**check this in the dashboard**), but not yet the hosts' own auto deploy. A push made while the workflow is off builds nothing.
+9. Revert the merge on `main`. From the repository root, with `MERGE` set to the id of the merge commit (for a squash merge, leave out `-m 1`):
 
 ```bash
 git switch main && git pull
@@ -340,7 +342,7 @@ git revert -m 1 "$MERGE"
 git push
 ```
 
-9. Turn automatic deploys back on. Keep core-api on the old image until a workflow run on the reverted `main` has built a new one: until then `latest` is still the new code.
+10. Turn the hosts' automatic deploys back on. Keep core-api on the old image until a workflow run on the reverted `main` has built a new one: until then `latest` is still the new code.
 
 ## A migration failed
 

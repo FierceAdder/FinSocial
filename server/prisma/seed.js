@@ -92,12 +92,12 @@ async function main() {
 
   // Trades for experienced users
   const tradeSeeds = [
-    { userId: vikram.id, stockId: reliance.id, side: 'BUY', quantity: 100, executionPrice: 2780, totalValue: 278000, reason: 'Breakout above 200DMA', timestamp: daysAgo(30) },
+    { userId: vikram.id, stockId: reliance.id, side: 'BUY', quantity: 100, executionPrice: 1290, totalValue: 129000, reason: 'Breakout above 200DMA', timestamp: daysAgo(30) },
     { userId: vikram.id, stockId: tcs.id, side: 'BUY', quantity: 50, executionPrice: 3210, totalValue: 160500, reason: 'Strong Q2 results', timestamp: daysAgo(25) },
-    { userId: vikram.id, stockId: hdfcbank.id, side: 'BUY', quantity: 80, executionPrice: 1580, totalValue: 126400, reason: 'Banking sector re-rating', timestamp: daysAgo(20) },
+    { userId: vikram.id, stockId: hdfcbank.id, side: 'BUY', quantity: 80, executionPrice: 790, totalValue: 63200, reason: 'Banking sector re-rating', timestamp: daysAgo(20) },
     { userId: ananya.id, stockId: infy.id, side: 'BUY', quantity: 120, executionPrice: 1480, totalValue: 177600, reason: 'Undervalued vs peers', timestamp: daysAgo(45) },
-    { userId: ananya.id, stockId: bajfinance.id, side: 'BUY', quantity: 30, executionPrice: 6200, totalValue: 186000, reason: 'NBFC credit growth thesis', timestamp: daysAgo(35) },
-    { userId: rahul.id, stockId: hdfcbank.id, side: 'BUY', quantity: 50, executionPrice: 1620, totalValue: 81000, reason: 'Long-term hold', timestamp: daysAgo(15) },
+    { userId: ananya.id, stockId: bajfinance.id, side: 'BUY', quantity: 30, executionPrice: 1010, totalValue: 30300, reason: 'NBFC credit growth thesis', timestamp: daysAgo(35) },
+    { userId: rahul.id, stockId: hdfcbank.id, side: 'BUY', quantity: 50, executionPrice: 810, totalValue: 40500, reason: 'Long-term hold', timestamp: daysAgo(15) },
     { userId: priya.id, stockId: tcs.id, side: 'BUY', quantity: 40, executionPrice: 3350, totalValue: 134000, reason: 'IT sector recovery', timestamp: daysAgo(10) },
   ];
 
@@ -109,14 +109,14 @@ async function main() {
     }).catch(() => prisma.trade.create({ data: t }));
   }
 
-  // Portfolio holdings
+  // Portfolio holdings. Costs are per share after splits and bonus issues, like the stored prices.
   const holdingSeeds = [
-    { userId: vikram.id, stockId: reliance.id, totalQuantity: 100, averageCost: 2780 },
+    { userId: vikram.id, stockId: reliance.id, totalQuantity: 100, averageCost: 1290 },
     { userId: vikram.id, stockId: tcs.id, totalQuantity: 50, averageCost: 3210 },
-    { userId: vikram.id, stockId: hdfcbank.id, totalQuantity: 80, averageCost: 1580 },
+    { userId: vikram.id, stockId: hdfcbank.id, totalQuantity: 80, averageCost: 790 },
     { userId: ananya.id, stockId: infy.id, totalQuantity: 120, averageCost: 1480 },
-    { userId: ananya.id, stockId: bajfinance.id, totalQuantity: 30, averageCost: 6200 },
-    { userId: rahul.id, stockId: hdfcbank.id, totalQuantity: 50, averageCost: 1620 },
+    { userId: ananya.id, stockId: bajfinance.id, totalQuantity: 30, averageCost: 1010 },
+    { userId: rahul.id, stockId: hdfcbank.id, totalQuantity: 50, averageCost: 810 },
     { userId: priya.id, stockId: tcs.id, totalQuantity: 40, averageCost: 3350 },
   ];
 
