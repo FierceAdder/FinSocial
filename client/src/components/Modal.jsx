@@ -2,7 +2,8 @@ import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import './words.css';
 
-export default function Modal({ title, onClose, className = '', children }) {
+/** `locked` keeps it open, e.g. while an order is out. */
+export default function Modal({ title, onClose, locked = false, className = '', children }) {
   const ref = useRef(null);
   const closeButton = useRef(null);
   const pressedBackdrop = useRef(false);
@@ -28,11 +29,15 @@ export default function Modal({ title, onClose, className = '', children }) {
       onCancel={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        if (!locked) onClose();
       }}
+      // Stops Chrome's close request, which a second Escape could otherwise force through.
+      onKeyDown={(e) => { if (locked && e.key === 'Escape') e.preventDefault(); }}
       // The parent must unmount the Modal in onClose: Chrome can force it closed on a second Escape.
       onClose={(e) => {
-        if (e.target === e.currentTarget && !e.currentTarget.open) onClose();
+        if (e.target !== e.currentTarget || e.currentTarget.open) return;
+        if (locked) e.currentTarget.showModal();
+        else onClose();
       }}
       onPointerDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => {
@@ -41,7 +46,7 @@ export default function Modal({ title, onClose, className = '', children }) {
     >
       <div className={`modal-card ${className}`}>
         <div className="modal-close-row">
-          <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label="Close">
+          <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label="Close" aria-disabled={locked || undefined}>
             <X size={16} aria-hidden />
           </button>
         </div>

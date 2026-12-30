@@ -23,6 +23,8 @@ const ForumDetail = () => {
   const [submitting, setSubmitting] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState('');
   const [loadingAi, setLoadingAi] = useState(false);
+  const [answerError, setAnswerError] = useState('');
+  const [aiError, setAiError] = useState('');
 
   useEffect(() => {
     const silent = isForumDetailFresh(id, user?.id);
@@ -69,12 +71,13 @@ const ForumDetail = () => {
   const handleSubmitAnswer = async (e) => {
     e.preventDefault();
     setSubmitting(true);
+    setAnswerError('');
     try {
       const r = await apiClient.post(`/forum/${id}/answers`, { body: answerBody });
       setQuestion((prev) => ({ ...prev, answers: [...(prev.answers || []), r.data] }));
       setAnswerBody('');
-    } catch {
-      alert('We could not post your answer.');
+    } catch (err) {
+      setAnswerError(err.response?.data?.error || 'Your answer was not posted. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -82,12 +85,13 @@ const ForumDetail = () => {
 
   const handleAiSuggest = async () => {
     setLoadingAi(true);
+    setAiError('');
     try {
       const r = await apiClient.post(`/forum/${id}/ai-suggest`);
       setAiSuggestion(r.data.suggestion);
       setAnswerBody(r.data.suggestion);
     } catch (err) {
-      alert(err.response?.data?.error || 'AI could not write a draft just now.');
+      setAiError(err.response?.data?.error || 'AI could not write a draft just now.');
     } finally {
       setLoadingAi(false);
     }
@@ -176,6 +180,7 @@ const ForumDetail = () => {
             {loadingAi ? 'Writing...' : 'Draft with AI'}
           </button>
         </div>
+        {aiError && <p className="form-error" role="alert">{aiError}</p>}
         {aiSuggestion && (
           <div style={{ marginBottom: '10px', padding: '10px', background: 'var(--blue-bg)', border: '1px solid #c7d2fe', borderRadius: 'var(--radius)', fontSize: '0.82rem', color: 'var(--text2)' }}>
             <strong>AI Draft:</strong> {aiSuggestion}
@@ -190,6 +195,7 @@ const ForumDetail = () => {
             rows={6}
             required
           />
+          {answerError && <p className="form-error" role="alert">{answerError}</p>}
           <div className="answer-submit-row">
             <span className="answer-hint">Be clear, give an example, and say how you know.</span>
             <button className="btn btn-primary" type="submit" disabled={submitting || !answerBody.trim()}>

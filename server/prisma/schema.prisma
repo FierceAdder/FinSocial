@@ -26,10 +26,13 @@ model User {
   notificationToken String?
   lastSeenAt        DateTime?
   createdAt         DateTime           @default(now())
+  firstStepsDismissedAt DateTime?
   // Blind Replay: the round served and not yet called, so a refresh cannot skip it.
   pendingRoundId    String?
   pendingRound      ReplayRound?       @relation(fields: [pendingRoundId], references: [id], onDelete: SetNull)
   roundCalls        RoundCall[]
+  communityCalls    CommunityCall[]
+  callBackings      CallBacking[]
 
   trades          Trade[]
   holdings        PortfolioHolding[]
@@ -72,6 +75,7 @@ model Stock {
   watchlistItems WatchlistItem[]
   priceAlerts    PriceAlert[]
   replayRounds   ReplayRound[]
+  communityCalls CommunityCall[]
   oosPredictions OosPrediction[]
 }
 
@@ -406,4 +410,38 @@ model OosPrediction {
   modelVersion String
 
   @@unique([stockId, date, modelVersion])
+}
+
+// A BUY or SELL call a person makes. At most one open call per user and stock: a partial unique
+// index in the migration's SQL holds that, because Prisma cannot describe one.
+model CommunityCall {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockId    String
+  stock      Stock    @relation(fields: [stockId], references: [id])
+  direction  String // BUY | SELL
+  reason     String
+  barDate    DateTime // newest stored bar when the call was made
+  entryPrice Float // its close
+  status     String   @default("open") // open | scored | void
+  returnPct  Float?
+  correct    Boolean?
+  createdAt  DateTime @default(now())
+
+  backings CallBacking[]
+
+  @@index([userId])
+  @@index([status, stockId])
+}
+
+model CallBacking {
+  id        String        @id @default(uuid())
+  callId    String
+  call      CommunityCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([callId, userId])
 }

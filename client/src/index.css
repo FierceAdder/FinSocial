@@ -537,6 +537,24 @@ button.notif-item{cursor:pointer}
 .trade-tab.active[data-side="BUY"]{background:var(--green);color:#fff}
 .trade-tab.active[data-side="SELL"]{background:var(--red);color:#fff}
 .trade-tab:hover:not(.active){background:var(--bg2)}
+.price-alert-modal{max-width:420px}
+.trade-facts{margin:0 0 12px;padding:8px 12px;background:var(--bg2);border-radius:var(--radius);font-size:.88rem}
+.trade-facts>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:3px 0}
+.trade-facts dd{margin:0 0 0 auto;font-weight:700}
+.trade-submit{width:100%;margin-top:8px}
+.trade-submit[aria-disabled="true"],.modal-close[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.trade-result:empty{display:none}
+.trade-tab.active:not([data-side]){background:var(--accent);color:#fff}
+.trade-result{margin-bottom:8px}
+.first-steps{margin-bottom:16px}
+.first-steps-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.first-steps ol{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.first-steps li{display:flex;gap:8px;align-items:flex-start;font-size:.88rem}
+.first-steps li>svg{flex-shrink:0;color:var(--text3)}
+.first-steps li.done>svg{color:var(--green)}
+.first-steps li div{display:flex;flex-direction:column;gap:2px}
+.first-steps li a{color:var(--blue);text-decoration:underline}
+.first-steps li span{color:var(--text2)}
 .trade-total{display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg2);border-radius:var(--radius);margin-top:12px;font-size:.88rem}
 
 /* ═══ WATCHLIST ═══ */
