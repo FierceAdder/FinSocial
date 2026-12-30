@@ -150,9 +150,9 @@ Takes a few minutes for all tickers.
 
 ### Social & AI
 
-- **Profiles** — View any user at `/app/profile/:userId`; follow/unfollow; public holdings (ticker + display name).
+- **Profiles** — View any user at `/app/profile/:userId`; follow/unfollow; holdings are shown to the owner only.
 - **Leaderboard** — Weekly / monthly / all-time ranks; click a row to open that user’s profile.
-- **Holdings → Stocks** — Click a holding on a profile to open `/app/stocks?ticker=…` for that symbol.
+- **Holdings → Stocks** — Click a holding on your own profile to open `/app/stocks?ticker=…` for that symbol.
 - **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
 - **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
 - **FinBot** — Gemini + RAG; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); keyword fallback if all models fail.

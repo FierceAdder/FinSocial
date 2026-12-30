@@ -42,7 +42,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Who sees my activity?',
-    a: 'The community feed anonymises other traders (e.g. Trader #A1B2). You see yourself as «You». Profiles and leaderboard show public stats and holdings tickers — not your email.',
+    a: 'The community feed anonymises other traders (e.g. Trader #A1B2C3). You see yourself as «You». Profiles and leaderboard show public stats, not your holdings or email.',
   },
   {
     q: 'Does it cost anything?',
@@ -137,7 +137,7 @@ export function buildLandingDeckSlides({ isAuthenticated, openFaq, setOpenFaq })
           <div className="landing-bento-cell landing-bento-wide">
             <MessageCircle className="landing-bento-ic landing-bento-ic-blue" aria-hidden />
             <h3>Profiles &amp; copy context</h3>
-            <p>Tap leaderboard rows or holdings to open trader profiles, then jump straight into that stock&apos;s chart.</p>
+            <p>Tap leaderboard rows to open trader profiles, or your own holdings to jump straight into that stock&apos;s chart.</p>
           </div>
         </div>
       );

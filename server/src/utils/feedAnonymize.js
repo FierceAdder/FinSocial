@@ -5,7 +5,9 @@ function pseudonymForUser(userId) {
   if (!userId) {
     return { label: 'Community member', initials: '?' };
   }
-  const short = crypto.createHash('sha256').update(String(userId)).digest('hex').slice(0, 4).toUpperCase();
+  // Keyed, because user ids are public elsewhere and a plain hash of one can be recomputed by anyone.
+  const short = crypto.createHmac('sha256', process.env.JWT_SECRET)
+    .update(`feed-pseudonym:${userId}`).digest('hex').slice(0, 6).toUpperCase();
   return { label: `Trader #${short}`, initials: 'T' };
 }
 
