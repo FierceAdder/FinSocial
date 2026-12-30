@@ -12,12 +12,12 @@
   --radius:8px;--font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace;
 }
 html{font-size:14px}
-body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5;overflow:hidden;height:100vh}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5;overflow:hidden;height:100dvh}
 ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
 
 /* App Layout */
-.app{display:flex;height:100vh}
-.main{flex:1;overflow-y:auto;padding:24px 32px;background:var(--bg2)}
+.app{display:flex;height:100dvh}
+.main{flex:1;min-width:0;overflow-y:auto;padding:24px 32px;background:var(--bg2)}
 .main:has(#homePage){padding:18px 16px}
 .main:has(#tribePage){padding:0;overflow:hidden;display:flex;flex-direction:column}
 
@@ -49,7 +49,11 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:
   .sidebar.open{left:0}
   .sidebar-overlay.open{display:block}
   .mobile-header{display:flex}
-  .main{padding:68px 16px 16px}
+  .sidebar{visibility:hidden;transition:left .25s ease,visibility 0s linear .25s}
+  .sidebar.open{visibility:visible;transition:left .25s ease}
+  .app:has(.sidebar.open) .main{overflow:hidden}
+  /* bottom room so the FinBot button never sits on a page's last control */
+  .main,.main:has(#homePage){padding:68px 16px 88px}
   .main:has(#tribePage){padding:52px 0 0;overflow:hidden}
 }
 
@@ -76,6 +80,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:
 .ai-card::before{content:'AI';position:absolute;top:-8px;left:12px;background:#6366f1;color:#fff;font-size:.6rem;font-weight:800;padding:1px 6px;border-radius:4px;letter-spacing:.05em}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.grid-2>*,.grid-3>*{min-width:0}
+.page-state{padding:32px;text-align:center;color:var(--text2)}
+.page-state p{margin-bottom:12px}
 /* Dashboard sections (stacked, independent blocks) */
 .dashboard-section{margin-bottom:16px}
 .dashboard-section-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
@@ -159,7 +166,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:
   }
   .dashboard-signals-list .dashboard-signal-chip{flex:none;width:100%}
 }
-@media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr}}
+@media(max-width:900px){.grid-2,.grid-3{grid-template-columns:minmax(0,1fr)}}
 
 /* Table */
 .table-wrap{overflow-x:auto}
@@ -235,7 +242,8 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .member-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .member-dot.online{background:var(--green)}.member-dot.idle{background:#f59e0b}.member-dot.offline{background:var(--border2)}
 @media(max-width:900px){.tribe-servers,.tribe-members{display:none}.tribe-channels{width:180px}}
-@media(max-width:600px){.tribe-channels{display:none}.tribe-layout{height:calc(100vh - 140px)}}
+.tribe-room-picker{display:none;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border);font-weight:600;font-size:.85rem}
+@media(max-width:600px){.tribe-channels{display:none}.tribe-layout{height:calc(100vh - 140px)}.tribe-room-picker{display:flex}.tribe-chat-channel-name{display:none}}
 
 /* ═══ Q&A FORUM ═══ */
 .forum-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px}
@@ -255,6 +263,11 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .question-excerpt{font-size:.82rem;color:var(--text2);margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .question-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .question-tag{padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:500;background:var(--blue-bg);color:var(--blue)}
+
+.forum-layout{display:flex;gap:24px}
+.forum-main{flex:1;min-width:0}
+.forum-side{width:260px;flex-shrink:0}
+@media(max-width:768px){.forum-layout{flex-direction:column}.forum-side{width:auto}}
 
 /* ═══ PORTFOLIO ═══ */
 .port-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
@@ -515,20 +528,24 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .notif-bell:hover{background:var(--bg2);color:var(--text)}
 .notif-bell svg{width:20px;height:20px}
 .notif-badge{position:absolute;top:-2px;right:-4px;background:#dc2626;color:#fff;font-size:.6rem;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
-.notif-panel{position:fixed;top:0;right:-380px;width:360px;height:100vh;background:var(--bg);border-left:1px solid var(--border);z-index:100;display:flex;flex-direction:column;transition:right .25s ease;box-shadow:-4px 0 24px rgba(0,0,0,.08)}
-.notif-panel.open{right:0}
+.notif-panel{position:fixed;top:0;right:-380px;width:360px;max-width:100%;height:100dvh;visibility:hidden;background:var(--bg);border-left:1px solid var(--border);z-index:100;display:flex;flex-direction:column;transition:right .25s ease,visibility 0s linear .25s;box-shadow:-4px 0 24px rgba(0,0,0,.08)}
+.notif-panel.open{right:0;visibility:visible;transition:right .25s ease}
+.notif-panel-actions{display:flex;align-items:center;gap:8px}
+.notif-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:none;border:none;border-radius:6px;color:var(--text2);cursor:pointer}
+.notif-close:hover{background:var(--bg2)}
 .notif-panel-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border)}
 .notif-panel-header strong{font-size:.95rem}
 .notif-clear{background:none;border:none;color:var(--blue);font-size:.78rem;cursor:pointer;font-weight:500}
 .notif-list{flex:1;overflow-y:auto}
-.notif-item{display:flex;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);transition:background .1s;cursor:pointer}
+.notif-item{width:100%;border:none;background:none;text-align:left;font:inherit;display:flex;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);transition:background .1s}
+button.notif-item{cursor:pointer}
 .notif-item:hover{background:var(--bg2)}
 .notif-item.unread{background:#f8faff}
 .notif-icon{font-size:1.2rem;flex-shrink:0;width:28px;text-align:center}
-.notif-content{flex:1;min-width:0}
-.notif-text{font-size:.82rem;color:var(--text2);line-height:1.4}
+.notif-content{flex:1;min-width:0;display:block}
+.notif-text{display:block;font-size:.82rem;color:var(--text2);line-height:1.4}
 .notif-text strong{color:var(--text)}
-.notif-time{font-size:.7rem;color:var(--text3);margin-top:3px}
+.notif-time{display:block;font-size:.7rem;color:var(--text3);margin-top:3px}
 .notif-dot{width:8px;height:8px;border-radius:50%;background:var(--blue);flex-shrink:0;margin-top:4px}
 
 /* ═══ TRENDING TICKERS ═══ */
@@ -585,7 +602,7 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .feed-btn.liked{border-color:var(--green);color:var(--green);background:var(--green-bg)}
 
 /* ═══ CHATBOT ═══ */
-.chatbot-wrapper { position: fixed; bottom: 24px; right: 24px; z-index: 1000; }
+.chatbot-wrapper { position: fixed; bottom: 24px; right: 24px; z-index: 90; }
 .chatbot-btn { width: 56px; height: 56px; border-radius: 28px; background: var(--blue); color: #fff; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(37,99,235,0.3); transition: transform 0.2s; }
 .chatbot-btn:hover { transform: scale(1.05); }
 .chatbot-window { position: absolute; bottom: 70px; right: 0; width: 340px; height: 480px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,0.2); display: flex; flex-direction: column; opacity: 0; pointer-events: none; transform: translateY(20px); transition: opacity .2s ease, transform .2s ease; overflow: hidden; }
@@ -646,7 +663,6 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
   height:auto;
   border-radius:var(--radius)
 }
-.tribe-channels{width:220px;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
 .tribe-channels-header{padding:14px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:.9rem;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;font-size:.72rem}
 .tribe-channel-list{flex:1;overflow-y:auto;padding:8px}
 .tribe-channel-item{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:6px;font-size:.85rem;color:var(--text2);cursor:pointer;width:100%;border:none;background:none;text-align:left;transition:background .1s}
@@ -1888,3 +1904,22 @@ body[data-page=landing]{
 @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.4 } }
 
 .sidebar-profile:hover { background: var(--bg2); border-radius: var(--radius); transition: background .15s; }
+
+/* ═══ FINBOT VS CHAT INPUT ═══ */
+/* keeps the send button clear of the floating FinBot button */
+.tribe-input-bar{padding-right:76px}
+
+/* ═══ PHONE ═══ */
+@media(max-width:768px){
+  .chatbot-wrapper{right:12px;bottom:21px}
+  .chatbot-btn{width:48px;height:48px}
+  .tribe-input-bar{padding-right:68px}
+  .btn,.forum-tab,.lb-tab,.form-input,.stocks-search,.tribe-msg-input,.nav-item,.stock-back,.trade-tab,.notif-clear,.dashboard-scroll-cue{min-height:40px}
+  .chart-range-tabs .lb-tab{min-width:40px}
+  .profile-follow-counts{flex-wrap:wrap;row-gap:0}
+  .profile-follow-count-btn{white-space:nowrap}
+  .tribe-channel-item,.chatbot-input input,button.question-tag{min-height:40px}
+  .vote-btn,.chatbot-input button{width:40px;height:40px}
+  .feed-btn,.watchlist-star,.mob-menu-btn,.notif-bell,.notif-close,.logout-btn,.modal-close,.tribe-send-btn,.holding-ticker-chevron,.chatbot-close,.tribe-poll-vote-btn,.profile-follow-count-btn,.profile-bio-edit-btn{min-width:40px;min-height:40px}
+  .feed-btn,.watchlist-star,.mob-menu-btn,.notif-bell,.logout-btn,.holding-ticker-chevron,.chatbot-close{display:inline-flex;align-items:center;justify-content:center}
+}

@@ -1,8 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
 import apiClient from '../api/client';
 import useStore from '../store';
+import { APP_BASE } from '../constants/routes';
 
-const NotificationPanel = ({ open }) => {
+function targetFor({ type, payload }) {
+  if (type === 'price_alert' && payload?.ticker) return `${APP_BASE}/stocks?ticker=${encodeURIComponent(payload.ticker)}`;
+  if (type === 'trade_alert') return `${APP_BASE}/portfolio`;
+  if (type === 'forum_answer' && payload?.questionId) return `${APP_BASE}/forum/${payload.questionId}`;
+  return null;
+}
+
+const NotificationPanel = ({ open, onClose }) => {
+  const navigate = useNavigate();
+  const closeRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const [notifications, setNotifications] = useState([]);
   const setUnreadCount = useStore((s) => s.setUnreadCount);
   const decrementUnread = useStore((s) => s.decrementUnread);
@@ -13,6 +26,32 @@ const NotificationPanel = ({ open }) => {
       setNotifications(r.data);
     }).catch(() => undefined);
   }, [open]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const opener = document.activeElement;
+    closeRef.current?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      opener?.focus();
+    };
+  }, [open]);
+
+  const openItem = (n) => {
+    if (!n.readAt) markRead(n.id);
+    const target = targetFor(n);
+    if (!target) return;
+    onClose();
+    navigate(target);
+  };
 
   const markAllRead = async () => {
     await apiClient.patch('/notifications/read-all').catch(() => undefined);
@@ -47,30 +86,39 @@ const NotificationPanel = ({ open }) => {
   };
 
   return (
-    <div className={`notif-panel ${open ? 'open' : ''}`}>
+    <div className={`notif-panel ${open ? 'open' : ''}`} role="dialog" aria-label="Notifications">
       <div className="notif-panel-header">
         <strong>Notifications</strong>
-        <button className="notif-clear" onClick={markAllRead}>Mark all read</button>
+        <div className="notif-panel-actions">
+          <button type="button" className="notif-clear" onClick={markAllRead}>Mark all read</button>
+          <button type="button" className="notif-close" ref={closeRef} onClick={onClose} aria-label="Close notifications">
+            <X size={18} />
+          </button>
+        </div>
       </div>
       <div className="notif-list">
         {notifications.length === 0 ? (
           <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text3)' }}>
             No notifications yet
           </div>
-        ) : notifications.map((n) => (
-          <div
-            key={n.id}
-            className={`notif-item ${!n.readAt ? 'unread' : ''}`}
-            onClick={() => !n.readAt && markRead(n.id)}
-          >
-            <div className="notif-icon">{iconFor(n.type)}</div>
-            <div className="notif-content">
-              <div className="notif-text"><strong>{n.title}</strong> — {n.body}</div>
-              <div className="notif-time">{timeAgo(n.createdAt)}</div>
-            </div>
-            {!n.readAt && <div className="notif-dot" />}
-          </div>
-        ))}
+        ) : notifications.map((n) => {
+          const Item = !n.readAt || targetFor(n) ? 'button' : 'div';
+          return (
+            <Item
+              key={n.id}
+              type={Item === 'button' ? 'button' : undefined}
+              className={`notif-item ${!n.readAt ? 'unread' : ''}`}
+              onClick={Item === 'button' ? () => openItem(n) : undefined}
+            >
+              <span className="notif-icon">{iconFor(n.type)}</span>
+              <span className="notif-content">
+                <span className="notif-text"><strong>{n.title}</strong> — {n.body}</span>
+                <span className="notif-time">{timeAgo(n.createdAt)}</span>
+              </span>
+              {!n.readAt && <span className="notif-dot" />}
+            </Item>
+          );
+        })}
       </div>
     </div>
   );
