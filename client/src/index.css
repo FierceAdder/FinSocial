@@ -712,7 +712,6 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 /* ═══ MARKET NEWS ═══ */
 .news-feed{max-height:420px;overflow-y:auto}
 .news-feed-error{margin-bottom:10px;padding:10px 12px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:.8rem;border:1px solid #fecaca}
-.news-feed-notice{margin-bottom:10px;padding:10px 12px;border-radius:8px;background:var(--bg2);color:var(--text2);font-size:.82rem;border:1px solid var(--border)}
 .news-item{padding:12px 0;border-bottom:1px solid var(--border)}
 .news-item:last-child{border-bottom:none}
 .news-item-header{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}

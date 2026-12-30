@@ -5,7 +5,7 @@ const logger = require('../utils/logger');
 const { refreshAllSignals } = require('../services/signalRefresher');
 const { computeWinRatioFromTrades } = require('../utils/winRate');
 
-const { mlBaseUrl, genAiBaseUrl } = require('../utils/serviceUrls');
+const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 const GEN_AI_URL = genAiBaseUrl();
 const { fetchAndStoreNews } = require('../services/newsFetcher');
@@ -215,7 +215,7 @@ async function processDailyPick() {
 
     for (const stock of stocks) {
       try {
-        const { data } = await axios.post(`${ML_URL}/predict`, { ticker: stock.ticker }, { timeout: 10000 });
+        const { data } = await internalPost(`${ML_URL}/predict`, { ticker: stock.ticker }, { timeout: 10000 });
         if (data.verdict === 'BUY' && data.confidence > (bestSignal?.confidence || 0)) {
           bestSignal = { stock, ...data };
         }

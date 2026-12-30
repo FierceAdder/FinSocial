@@ -1,9 +1,8 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { ensureTribeChannelsIfNeeded } = require('../utils/ensureTribeChannels');
 
-const { genAiBaseUrl } = require('../utils/serviceUrls');
+const { genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const { finbotKeywordFallback } = require('../utils/finbotFallback');
 const { isGenAiUnreachable, extractGenAiErrorReply } = require('../utils/genAiErrors');
 
@@ -149,7 +148,7 @@ exports.finbotReply = async (req, res) => {
   const chatUrl = `${genAiUrl}/chat`;
 
   try {
-    const response = await axios.post(
+    const response = await internalPost(
       chatUrl,
       { message: trimmed, history: Array.isArray(history) ? history : [] },
       { timeout: 45000 },

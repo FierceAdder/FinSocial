@@ -2,7 +2,7 @@ const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
-const { mlBaseUrl, genAiBaseUrl } = require('../utils/serviceUrls');
+const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 const GEN_AI_URL = genAiBaseUrl();
 
@@ -56,7 +56,7 @@ async function ingestArticle(article) {
   let tickers = [];
 
   try {
-    const summaryRes = await axios.post(
+    const summaryRes = await internalPost(
       `${GEN_AI_URL}/summarize-news`,
       {
         title: article.title,
@@ -74,7 +74,7 @@ async function ingestArticle(article) {
 
   let sentiment = 'neutral';
   try {
-    const sentRes = await axios.post(
+    const sentRes = await internalPost(
       `${ML_URL}/sentiment-batch`,
       { texts: [`${article.title}. ${summary}`] },
       { timeout: 10000 },

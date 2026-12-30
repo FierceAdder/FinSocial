@@ -92,8 +92,6 @@ Takes a few minutes for all tickers.
 |---------|-----|
 | **App (via Nginx)** | http://localhost:9999 |
 | **API** | http://localhost:9999/api |
-| **ML health** | http://localhost:9999/ml/health |
-| **Gen-AI health** | http://localhost:9999/ai/health |
 
 ---
 
@@ -120,7 +118,7 @@ Takes a few minutes for all tickers.
 - **Signal board** — Random sample of 5 latest ML signals; **Generate signals** runs `/predict` for all stocks on demand.
 - **Active signals stat** — Counts **all** stocks’ latest signals (BUY / SELL / HOLD), not only the 5 on the board.
 - **Signal refresh** — One latest `Signal` row per stock (`deleteMany` then `create`); Socket.IO emits a single debounced `signals:refreshed` event (not per-stock storms).
-- **Trending strip** — Top movers; **market news** with manual refresh.
+- **Trending strip** — Top movers; **market news**, updated by the scheduled job.
 - **Community feed & leaderboard** — Weekly / monthly / all-time; leaderboard rows link to user profiles (`userId`).
 
 ### Client caching (stale-while-revalidate)
@@ -148,7 +146,6 @@ Takes a few minutes for all tickers.
 - **Legacy bundles:** If the loaded pickle is an older **binary** model (`num_class: 2`), inference uses BUY > 0.52 / SELL < 0.42 / else HOLD with verdict-specific confidence scaling.
 - **Probability tooltip:** Hover any Signal badge in the Stocks table to see a live BUY / HOLD / SELL probability bar breakdown.
 - **Auto-refresh:** Bull cron every **5 minutes** (requires Redis + running workers).
-- **Manual refresh:** `POST /api/feed/signals/refresh` from the dashboard button.
 - **Retrain:** Not automatic; run `train_model.py` after `import-history` and redeploy ml-service.
 
 ### Social & AI
@@ -183,9 +180,9 @@ Takes a few minutes for all tickers.
 Browser → Nginx :9999
   /api/       → core-api (Express)     ← Postgres, Redis
   /socket.io/ → core-api
-  /ml/        → ml-service (Flask)
-  /ai/        → gen-ai-service (FastAPI)
   /           → React static build
+
+core-api → ml-service (Flask), gen-ai-service (FastAPI)   (not exposed through Nginx)
 ```
 
 ### Production (split hosting)
@@ -243,7 +240,7 @@ DATABASE_URL="postgresql://..." python3 train_model.py
 
 Redeploy **ml-service**. Check `GET /health` → `model_version: 5`, `model_loaded: true`. Predictions return `model_used: true` and include `buy_prob`, `hold_prob`, `sell_prob`.
 
-> **Note:** After retraining, run `POST /api/feed/signals/refresh` to populate the new `buyProb`/`holdProb`/`sellProb` columns on the latest Signal rows before the UI will display probability tooltips.
+> **Note:** After retraining, wait for the next 5-minute signal job to populate the new `buyProb`/`holdProb`/`sellProb` columns on the latest Signal rows before the UI will display probability tooltips.
 
 ---
 
@@ -317,6 +314,7 @@ cd gen-ai-service && pytest test_health.py -v
 | `ML_SERVICE_URL` | Yes | Public Render ML URL |
 | `GEN_AI_SERVICE_URL` | Yes | Public Render Gen-AI URL (not `localhost`); FinBot proxy |
 | `NEWSAPI_KEY` | Recommended | Live news feed |
+| `INTERNAL_SERVICE_KEY` | Recommended | Same value on core-api, gen-ai and ml. Set it on core-api first, then the two services; while unset on a service, its POST routes are open. |
 
 ### gen-ai-service
 
@@ -324,6 +322,7 @@ cd gen-ai-service && pytest test_health.py -v
 |----------|----------|
 | `DATABASE_URL` | Yes |
 | `GEMINI_API_KEY` | Yes for real AI |
+| `INTERNAL_SERVICE_KEY` | Recommended (see core-api) |
 | `GEMINI_MODEL` | Primary model (default `gemini-3-flash-preview`) |
 | `GEMINI_MODEL_FALLBACKS` | Comma-separated backup (default `gemini-3.1-flash-lite`) |
 
@@ -336,6 +335,7 @@ cd gen-ai-service && pytest test_health.py -v
 | `ML_LABEL_THRESHOLD` | No | Forward-return threshold for BUY label (default `0.015` = 1.5%). |
 | `ML_LABEL_SELL_THRESHOLD` | No | Forward-return threshold for SELL label (default `-0.015`). |
 | `DISABLE_FINBERT` | No | Set `1` on 512MB Render instances. |
+| `INTERNAL_SERVICE_KEY` | Recommended | Same value as on core-api. |
 
 ### Vercel client
 
@@ -358,8 +358,8 @@ See each service’s `.env.example` for the full list.
 | Signals never update | Redis + core-api workers running; `ML_SERVICE_URL` reachable. |
 | Socket.IO fails on Vercel | Set `VITE_BACKEND_URL` to Render API; do not rely on `/socket.io` rewrite. |
 | Charts flat / Hindsight empty | Run `npm run import-history`. |
-| ML always heuristic | Retrain model; confirm `/ml/health` shows `model_version: 5, model_loaded: true`. |
-| Probability tooltip missing | Run `POST /api/feed/signals/refresh` — old Signal rows predate `buyProb`/`holdProb`/`sellProb` columns. |
+| ML always heuristic | Retrain model; confirm the ML service `/health` shows `model_version: 5, model_loaded: true`. |
+| Probability tooltip missing | Wait for the 5-minute signal job — old Signal rows predate `buyProb`/`holdProb`/`sellProb` columns. |
 | Leaderboard click does nothing | Hard refresh once (stale dashboard cache); ensure API returns `userId` on each row; client links use `userId` or `user.id`. |
 | Profile holding opens stock list only | Restart core-api after profile API change; holdings need `stock.ticker` (fallback: `displayTicker.NS`). |
 | Wrong password sends you to landing | Deploy latest client (`skipAuthRedirect` on `/auth/login` and `/auth/register`). |

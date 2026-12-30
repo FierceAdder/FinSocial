@@ -1,8 +1,7 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
-const { mlBaseUrl } = require('../utils/serviceUrls');
+const { mlBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 
 exports.getPortfolio = async (req, res) => {
@@ -82,7 +81,7 @@ exports.optimizePortfolio = async (req, res) => {
       currentAlloc: totalValue > 0 ? (h.totalQuantity * h.stock.price / totalValue) * 100 : 0,
     }));
 
-    const mlResponse = await axios.post(
+    const mlResponse = await internalPost(
       `${ML_URL}/optimize`,
       { holdings: holdingsForML },
       { timeout: 120000 },

@@ -68,11 +68,7 @@ const Home = () => {
   const [newsArticles, setNewsArticles] = useState(cachedInit?.newsArticles ?? []);
   const [newsLoading, setNewsLoading] = useState(!(cachedInit?.newsArticles?.length > 0));
   const [newsError, setNewsError] = useState(null);
-  const [newsRefreshMsg, setNewsRefreshMsg] = useState(null);
-  const [signalsLoading, setSignalsLoading] = useState(false);
   const [signalsReady, setSignalsReady] = useState(cachedInit?.signalsReady ?? false);
-  const [signalsError, setSignalsError] = useState(null);
-  const [signalsRefreshMsg, setSignalsRefreshMsg] = useState(null);
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
   const [chartStockOptions, setChartStockOptions] = useState(cachedInit?.chartStockOptions ?? []);
   const [chartTicker, setChartTicker] = useState(initTicker);
@@ -86,7 +82,6 @@ const Home = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
   const chartHeight = windowWidth < 600 ? 220 : 300;
-  const signalsRefreshInFlightRef = useRef(false);
   const signalsSocketDebounceRef = useRef(null);
   const chartFetchRef = useRef({ base: null, intraday: null });
 
@@ -106,17 +101,9 @@ const Home = () => {
     }
   };
 
-  const loadSignals = useCallback(async (refresh = false) => {
-    if (refresh) {
-      signalsRefreshInFlightRef.current = true;
-      setSignalsLoading(true);
-      setSignalsError(null);
-      setSignalsRefreshMsg(null);
-    }
+  const loadSignals = useCallback(async () => {
     try {
-      const r = refresh
-        ? await apiClient.post('/feed/signals/refresh', {}, { timeout: 120_000 })
-        : await apiClient.get('/feed/signals');
+      const r = await apiClient.get('/feed/signals');
       const payload = r.data;
       const list = Array.isArray(payload) ? payload : (payload.signals ?? []);
       const nextSignals = Array.isArray(list) ? list : [];
@@ -128,60 +115,30 @@ const Home = () => {
         signalStats: nextStats,
         signalsReady: true,
       });
-      if (refresh) {
-        if (r.data.error && r.data.updated === 0) {
-          setSignalsError(r.data.error);
-        } else if (r.data.failed > 0 && r.data.message) {
-          setSignalsRefreshMsg(r.data.message);
-        } else {
-          setSignalsRefreshMsg(null);
-        }
-      }
-    } catch (err) {
-      if (refresh) {
-        setSignalsError(err.response?.data?.error || err.message || 'Could not generate signals');
-      }
+    } catch {
+      /* keep what is on screen; the next scheduled update retries */
     } finally {
       setSignalsReady(true);
-      if (refresh) {
-        signalsRefreshInFlightRef.current = false;
-        setSignalsLoading(false);
-      }
     }
   }, [persistDashboard]);
 
   const scheduleSignalsReload = useCallback(() => {
-    if (signalsRefreshInFlightRef.current) return;
     if (signalsSocketDebounceRef.current) clearTimeout(signalsSocketDebounceRef.current);
     signalsSocketDebounceRef.current = setTimeout(() => {
       signalsSocketDebounceRef.current = null;
-      loadSignals(false);
+      loadSignals();
     }, 1500);
   }, [loadSignals]);
 
-  const loadNews = async (refresh = false, silent = false) => {
+  const loadNews = async (silent = false) => {
     if (!silent) setNewsLoading(true);
     setNewsError(null);
-    if (refresh) setNewsRefreshMsg(null);
     try {
-      const endpoint = refresh ? '/feed/news/refresh' : '/feed/news';
-      const r = refresh
-        ? await apiClient.post(endpoint)
-        : await apiClient.get(endpoint);
+      const r = await apiClient.get('/feed/news');
       const list = r.data.articles ?? r.data;
       const nextNews = Array.isArray(list) ? list.slice(0, 12) : [];
       setNewsArticles(nextNews);
       persistDashboard({ newsArticles: nextNews });
-      if (refresh) {
-        if (r.data.error && r.data.saved === 0) {
-          setNewsError(r.data.error);
-          setNewsRefreshMsg(null);
-        } else if (r.data.saved === 0 && r.data.message) {
-          setNewsRefreshMsg(r.data.message);
-        } else {
-          setNewsRefreshMsg(null);
-        }
-      }
     } catch (err) {
       setNewsError(err.response?.data?.error || err.message || 'Could not load news');
     } finally {
@@ -268,7 +225,7 @@ const Home = () => {
   useEffect(() => {
     const home = getDashboardCache();
     if (isDashboardCacheFresh(user?.id) && home.signalsReady) return;
-    loadSignals(false);
+    loadSignals();
   }, [user?.id, loadSignals]);
 
   const fetchChartBase = useCallback((ticker, silent = false, range = '2y') => {
@@ -431,20 +388,8 @@ const Home = () => {
     const home = getDashboardCache();
     const hasNews = (home.newsArticles?.length > 0) || (newsArticles.length > 0);
     const silent = isDashboardCacheFresh(user?.id) && hasNews;
-    loadNews(false, silent);
+    loadNews(silent);
   }, [user?.id]);
-
-  useEffect(() => {
-    if (!newsRefreshMsg) return undefined;
-    const t = setTimeout(() => setNewsRefreshMsg(null), 6000);
-    return () => clearTimeout(t);
-  }, [newsRefreshMsg]);
-
-  useEffect(() => {
-    if (!signalsRefreshMsg) return undefined;
-    const t = setTimeout(() => setSignalsRefreshMsg(null), 6000);
-    return () => clearTimeout(t);
-  }, [signalsRefreshMsg]);
 
   useEffect(() => () => {
     if (signalsSocketDebounceRef.current) clearTimeout(signalsSocketDebounceRef.current);
@@ -628,21 +573,7 @@ const Home = () => {
                   : 'Live ML predictions · updates every 5 min'}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => loadSignals(true)}
-              disabled={signalsLoading}
-            >
-              {signalsLoading ? '…' : 'Refresh'}
-            </button>
           </div>
-          {signalsError && <div className="news-feed-error" style={{ marginBottom: '8px' }}>{signalsError}</div>}
-          {!signalsError && signalsRefreshMsg && (
-            <div style={{ padding: '8px 10px', marginBottom: '10px', fontSize: '0.8rem', color: 'var(--text2)', background: 'var(--bg2)', borderRadius: '8px' }}>
-              {signalsRefreshMsg}
-            </div>
-          )}
           {signals.length > 0 ? (
             <div className="dashboard-signals-list">
                 {signals.map((s) => {
@@ -692,9 +623,9 @@ const Home = () => {
               </div>
           ) : (
             <div style={{ color: 'var(--text3)', fontSize: '0.85rem' }}>
-              {!signalsReady || signalsLoading
+              {!signalsReady
                 ? 'Loading signals…'
-                : 'No signals yet. Tap Refresh or wait for auto-refresh.'}
+                : 'No signals yet. Check back in a few minutes.'}
         </div>
           )}
         </section>
@@ -715,8 +646,6 @@ const Home = () => {
           articles={newsArticles}
           loading={newsLoading}
           error={newsError}
-          refreshMessage={newsRefreshMsg}
-          onRefresh={() => loadNews(true)}
         />
       </section>
 

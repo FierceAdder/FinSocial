@@ -1,4 +1,5 @@
 import os
+import hmac
 import logging
 from datetime import datetime, timedelta
 
@@ -26,6 +27,18 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+
+if not os.environ.get("INTERNAL_SERVICE_KEY", "").strip():
+    logger.warning("INTERNAL_SERVICE_KEY is not set: POST requests are not authenticated")
+
+
+@app.before_request
+def require_internal_key():
+    key = os.environ.get("INTERNAL_SERVICE_KEY", "").strip()
+    if request.method == "POST" and key:
+        sent = request.headers.get("X-Internal-Key", "")
+        if not hmac.compare_digest(sent.encode(), key.encode()):
+            return jsonify({"error": "Unauthorized"}), 401
 
 # ── Model loading ──────────────────────────────────────────────────────────────
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "xgboost_stock_model.pkl")

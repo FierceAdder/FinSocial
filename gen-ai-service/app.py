@@ -3,6 +3,7 @@ FinSocial Gen-AI Service
 FastAPI + Google Gen AI SDK (google-genai) + pgvector RAG
 """
 import os
+import hmac
 import asyncio
 import logging
 from typing import Optional
@@ -13,8 +14,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 import json
 
@@ -90,6 +91,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FinSocial Gen-AI Service", lifespan=lifespan)
+
+if not os.environ.get("INTERNAL_SERVICE_KEY", "").strip():
+    logger.warning("INTERNAL_SERVICE_KEY is not set: POST requests are not authenticated")
+
+
+@app.middleware("http")
+async def require_internal_key(request: Request, call_next):
+    key = os.environ.get("INTERNAL_SERVICE_KEY", "").strip()
+    if request.method == "POST" and key:
+        sent = request.headers.get("X-Internal-Key", "")
+        if not hmac.compare_digest(sent.encode(), key.encode()):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    return await call_next(request)
 
 
 def get_context(query: str, k: int = 5) -> str:

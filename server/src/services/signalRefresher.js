@@ -1,7 +1,6 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
-const { mlBaseUrl } = require('../utils/serviceUrls');
+const { mlBaseUrl, internalPost } = require('../utils/serviceUrls');
 const { notificationQueue } = require('../jobs/index');
 
 const ML_URL = mlBaseUrl();
@@ -14,7 +13,7 @@ function sleep(ms) {
 
 /**
  * Run ML /predict for every stock, persist Signal rows, emit socket events.
- * Used by the Bull signal worker and POST /feed/signals/refresh.
+ * Used by the Bull signal worker.
  */
 async function refreshAllSignals() {
   const stocks = await prisma.stock.findMany({ select: { id: true, ticker: true } });
@@ -23,7 +22,7 @@ async function refreshAllSignals() {
 
   for (const stock of stocks) {
     try {
-      const { data } = await axios.post(
+      const { data } = await internalPost(
         `${ML_URL}/predict`,
         { ticker: stock.ticker },
         { timeout: PREDICT_TIMEOUT_MS }

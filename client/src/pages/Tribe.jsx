@@ -230,8 +230,9 @@ const Tribe = () => {
       }
       try {
         await apiClient.post('/tribe/finbot', { message: content.replace('@finbot', '').trim(), history: [] });
-      } catch {
-        /* FinBot errors surfaced elsewhere */
+      } catch (err) {
+        // Only the hourly limit is shown; other FinBot errors surface elsewhere.
+        if (err.response?.status === 429) setSendError(err.response.data?.error);
       }
       setSending(false);
       return;

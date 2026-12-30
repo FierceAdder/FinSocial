@@ -1,8 +1,7 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
-const { genAiBaseUrl } = require('../utils/serviceUrls');
+const { genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const GEN_AI_URL = genAiBaseUrl();
 
 exports.getQuestions = async (req, res) => {
@@ -217,7 +216,7 @@ exports.aiSuggest = async (req, res) => {
     const question = await prisma.forumQuestion.findUnique({ where: { id } });
     if (!question) return res.status(404).json({ error: 'Question not found' });
 
-    const response = await axios.post(`${GEN_AI_URL}/suggest-answer`, {
+    const response = await internalPost(`${GEN_AI_URL}/suggest-answer`, {
       questionTitle: question.title,
       questionBody: question.body,
       tags: question.tags,

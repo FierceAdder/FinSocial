@@ -56,28 +56,8 @@ async function persistQuoteUpdate(ticker, q) {
   if (!q || !Number.isFinite(q.price)) return;
 
   const existing = await prisma.stock.findUnique({ where: { ticker } });
-  const previousPrice = existing?.price;
-
-  if (!existing) {
-    await prisma.stock.create({
-      data: {
-        ticker,
-        displayTicker: q.displayTicker || ticker.replace(/\.NS$|\.BO$/i, ''),
-        name: q.name || q.displayTicker || ticker,
-        sector: q.sector || 'Unknown',
-        industry: q.industry ?? null,
-        price: q.price,
-        change: q.change ?? 0,
-        changePct: q.changePct ?? 0,
-        mcap: q.mcap ?? null,
-        pe: q.pe ?? null,
-        high52: q.high52 ?? null,
-        low52: q.low52 ?? null,
-        volume: q.volume ?? null,
-      },
-    });
-    return;
-  }
+  if (!existing) return;
+  const previousPrice = existing.price;
 
   await prisma.stock.update({
     where: { ticker },

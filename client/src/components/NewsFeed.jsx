@@ -24,32 +24,20 @@ function timeAgo(date) {
   return `${Math.floor(seconds / 86400)}d ago`;
 }
 
-export default function NewsFeed({ articles = [], loading = false, error = null, refreshMessage = null, onRefresh }) {
+export default function NewsFeed({ articles = [], loading = false, error = null }) {
   const navigate = useNavigate();
 
   return (
     <div className="news-feed">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-        <span style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>Live market headlines</span>
-        {onRefresh && (
-          <button type="button" className="lb-tab" onClick={onRefresh} disabled={loading}>
-            {loading ? 'Fetching…' : 'Refresh'}
-          </button>
-        )}
-      </div>
+      <div style={{ marginBottom: '10px', fontSize: '0.75rem', color: 'var(--text3)' }}>Live market headlines</div>
 
       {error && <div className="news-feed-error">{error}</div>}
-      {!error && refreshMessage && (
-        <div className="news-feed-notice" role="status">
-          {refreshMessage}
-        </div>
-      )}
 
       {loading && articles.length === 0 ? (
         <div style={{ padding: '16px', color: 'var(--text3)', fontSize: '0.85rem' }}>Loading market news…</div>
       ) : articles.length === 0 ? (
         <div style={{ padding: '16px', color: 'var(--text3)', fontSize: '0.85rem' }}>
-          No headlines yet — tap Refresh or check back shortly.
+          No headlines yet. Check back shortly.
         </div>
       ) : (
         articles.map((a) => (

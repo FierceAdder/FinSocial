@@ -85,8 +85,8 @@ const ForumDetail = () => {
       const r = await apiClient.post(`/forum/${id}/ai-suggest`);
       setAiSuggestion(r.data.suggestion);
       setAnswerBody(r.data.suggestion);
-    } catch {
-      alert('AI suggestion unavailable');
+    } catch (err) {
+      alert(err.response?.data?.error || 'AI suggestion unavailable');
     } finally {
       setLoadingAi(false);
     }

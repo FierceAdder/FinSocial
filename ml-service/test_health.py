@@ -16,7 +16,8 @@ from app import app  # noqa: E402 — after env
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.delenv("INTERNAL_SERVICE_KEY", raising=False)
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
@@ -60,3 +61,18 @@ def test_sentiment_batch_endpoint(client):
     assert "results" in data
     assert len(data["results"]) == 1
     assert data["results"][0]["label"] in ["bullish", "bearish", "neutral"]
+
+
+@pytest.mark.parametrize("sent,status", [(None, 401), ("wrong", 401), ("s3cret", 200)])
+def test_post_requires_internal_key(client, monkeypatch, sent, status):
+    monkeypatch.setenv("INTERNAL_SERVICE_KEY", "s3cret")
+    headers = {} if sent is None else {"X-Internal-Key": sent}
+    response = client.post("/sentiment-batch", json={"texts": []}, headers=headers)
+    assert response.status_code == status
+    if status == 401:
+        assert response.get_json() == {"error": "Unauthorized"}
+    assert client.get("/health").status_code == 200
+
+
+def test_post_open_when_key_unset(client):
+    assert client.post("/sentiment-batch", json={"texts": []}).status_code == 200
