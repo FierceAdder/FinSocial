@@ -3,14 +3,10 @@ const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { refreshAllSignals } = require('../services/signalRefresher');
-const { computeWinRatioFromTrades } = require('../utils/winRate');
-const { holdingPrice } = require('../utils/userStats');
+const { updateStandings } = require('../services/standings');
 const { syncMarket } = require('../services/marketSync');
 const { marketDate, dayString } = require('../utils/marketClock');
 
-const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
-const ML_URL = mlBaseUrl();
-const GEN_AI_URL = genAiBaseUrl();
 const { fetchAndStoreNews } = require('../services/newsFetcher');
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 
@@ -30,68 +26,10 @@ const startWorkers = () => {
     }
   });
 
-  // ─── Leaderboard Worker: compute snapshots from live portfolio data ──────────
-  leaderboardQueue.process(async (job) => {
-    logger.info('[Worker] Reranking leaderboard...');
+  // ─── Leaderboard Worker: standings and Mentor badges from Blind Replay calls ──
+  leaderboardQueue.process(async () => {
     try {
-      const users = await prisma.user.findMany({
-        include: {
-          holdings: { include: { stock: { select: { price: true } } } },
-          trades: true,
-        },
-      });
-
-      const computedAt = new Date();
-      const now = computedAt.getTime();
-      const weekMs = 7 * 24 * 60 * 60 * 1000;
-      const monthMs = 30 * 24 * 60 * 60 * 1000;
-
-      const periods = ['weekly', 'monthly', 'alltime'];
-
-      for (const period of periods) {
-        const cutoff = period === 'weekly' ? new Date(now - weekMs) :
-          period === 'monthly' ? new Date(now - monthMs) : new Date(0);
-
-        const userStats = [];
-
-        for (const user of users) {
-          const portfolioValue = user.holdings.reduce(
-            (sum, h) => sum + h.totalQuantity * holdingPrice(h), 0
-          ) + user.virtualBalance;
-
-          const periodTrades = user.trades.filter((t) => new Date(t.timestamp) >= cutoff);
-          const tradeCount = periodTrades.length;
-
-          const invested = user.holdings.reduce(
-            (sum, h) => sum + h.totalQuantity * h.averageCost, 0
-          );
-          const unrealizedPnl = user.holdings.reduce(
-            (sum, h) => sum + (holdingPrice(h) - h.averageCost) * h.totalQuantity, 0
-          );
-          const returnsPct = invested > 0 ? (unrealizedPnl / invested) * 100 : 0;
-
-          const winRatio = computeWinRatioFromTrades(periodTrades);
-          const winRate = winRatio ?? 0;
-
-          userStats.push({ userId: user.id, portfolioValue, returnsPct, tradeCount, winRate });
-        }
-
-        // Sort by returns
-        userStats.sort((a, b) => b.returnsPct - a.returnsPct);
-
-        // Delete old snapshots for this period and replace
-        await prisma.leaderboardSnapshot.deleteMany({ where: { period } });
-
-        for (let i = 0; i < Math.min(userStats.length, 50); i++) {
-          const s = userStats[i];
-          await prisma.leaderboardSnapshot.create({
-            data: { ...s, period, rank: i + 1, computedAt },
-          });
-        }
-
-        logger.info('[Worker] Leaderboard updated', { period, users: userStats.length });
-      }
-
+      await updateStandings();
       return { success: true };
     } catch (error) {
       logger.error('[Worker] Leaderboard error', { error: error.message });
@@ -99,13 +37,9 @@ const startWorkers = () => {
     }
   });
 
-  // ─── Feed Worker: NewsAPI + Daily AI Pick ───────────────────────────────────
+  // ─── Feed Worker: price sync and news ────────────────────────────────────────
   feedQueue.process(async (job) => {
     const jobType = job.data.type;
-
-    if (jobType === 'daily_pick') {
-      return await processDailyPick();
-    }
 
     if (jobType === 'sync_market') {
       return syncAndQueueSignals();
@@ -183,64 +117,6 @@ async function syncAndQueueSignals() {
       .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
   }
   return result;
-}
-
-async function processDailyPick() {
-  logger.info('[Worker] Generating daily AI stock pick...');
-  try {
-    const stocks = await prisma.stock.findMany({ where: { price: { gt: 0 } }, select: { id: true, ticker: true, displayTicker: true } });
-    if (stocks.length === 0) return { success: false, reason: 'no stocks' };
-
-    let bestSignal = null;
-
-    for (const stock of stocks) {
-      try {
-        const { data } = await internalPost(`${ML_URL}/predict`, { ticker: stock.ticker }, { timeout: 10000 });
-        if (data.verdict === 'BUY' && data.confidence > (bestSignal?.confidence || 0)) {
-          bestSignal = { stock, ...data };
-        }
-      } catch { /* skip stocks that fail */ }
-      await sleep(100);
-    }
-
-    if (!bestSignal) {
-      logger.info('[Worker] No strong BUY signal found for daily pick');
-      return { success: true, pick: null };
-    }
-
-    const signal = await prisma.signal.create({
-      data: {
-        stockId: bestSignal.stock.id,
-        verdict: 'BUY',
-        confidence: bestSignal.confidence,
-        reasoning: `Daily AI Pick: ${bestSignal.reasoning || 'Strong technical setup detected'}`,
-        rsi: bestSignal.technicals?.rsi || null,
-        macd: bestSignal.technicals?.macd || null,
-        source: 'daily_pick',
-      },
-    });
-
-    if (global.io) {
-      global.io.emit('signal:new', {
-        id: signal.id,
-        ticker: bestSignal.stock.displayTicker,
-        verdict: signal.verdict,
-        confidence: signal.confidence,
-        reasoning: signal.reasoning,
-        isDailyPick: true,
-      });
-    }
-
-    logger.info('[Worker] Daily AI pick generated', { ticker: bestSignal.stock.ticker, confidence: bestSignal.confidence });
-    return { success: true, pick: bestSignal.stock.ticker };
-  } catch (error) {
-    logger.error('[Worker] Daily pick error', { error: error.message });
-    throw error;
-  }
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 module.exports = { startWorkers, syncAndQueueSignals };

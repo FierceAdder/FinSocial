@@ -15,6 +15,7 @@ import TribePollCard from '../components/TribePollCard';
 import FinBotMessage from '../components/FinBotMessage';
 import RoundCard from '../components/RoundCard';
 import { displayName } from '../utils/displayName';
+import MentorBadge from '../components/MentorBadge';
 
 function tallyFromVotes(options, votes) {
   const counts = {};
@@ -479,7 +480,7 @@ const Tribe = () => {
                               <div className="msg-meta">
                                 <span className="msg-sender">
                                   {name}
-                                  {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                  {verified && <MentorBadge />}
                                 </span>
                                 <span className="msg-time">{formatTime(msg.timestamp)}</span>
                               </div>
@@ -515,7 +516,7 @@ const Tribe = () => {
                             <div className="msg-meta">
                               <span className="msg-sender">
                                 {name}
-                                {verified && <span className="verified-badge" title="Verified Trader">✓</span>}
+                                {verified && <MentorBadge />}
                               </span>
                               <span className="msg-time">{formatTime(msg.timestamp)}</span>
                             </div>

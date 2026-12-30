@@ -20,15 +20,13 @@ const setupJobs = async () => {
   // The signal refresh is queued after a successful sync.
   feedQueue.add({ type: 'sync_market' }, daily('0 1 * * *'));
 
-  // Refresh leaderboard every 1 hour
+  // Leaderboard and Mentor badges: at startup (not awaited by the server) and every hour
+  leaderboardQueue.add({}, { jobId: 'standings-startup', removeOnComplete: true, removeOnFail: true });
   leaderboardQueue.add({}, { repeat: { cron: '0 * * * *' } });
 
   // News for the market date: once a day + once shortly after startup
   feedQueue.add({ type: 'fetch_news' }, daily('15 1 * * *'));
   feedQueue.add({ type: 'fetch_news' }, { delay: 8000 });
-
-  // Daily AI Stock Pick at 9 AM IST
-  feedQueue.add({ type: 'daily_pick' }, daily('0 9 * * *'));
 
   console.log('Background jobs initialized.');
 };

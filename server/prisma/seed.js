@@ -20,14 +20,14 @@ const TRIBE_CHANNELS = [
 ];
 
 const DUMMY_USERS = [
-  { email: 'vikram@demo.com', firstName: 'Vikram', lastName: 'Malhotra', experienceLevel: 'advanced', isVerified: true, verifiedReason: 'Expert Trader — 83% win rate over 245 trades', bio: 'Swing trader. Focus on momentum & breakouts. 10+ years market experience.' },
-  { email: 'ananya@demo.com', firstName: 'Ananya', lastName: 'Patel', experienceLevel: 'advanced', isVerified: true, verifiedReason: 'Expert Trader — 71% win rate over 198 trades', bio: 'Value investor. Long-term positions in quality businesses.' },
-  { email: 'rahul@demo.com', firstName: 'Rahul', lastName: 'Sharma', experienceLevel: 'intermediate', isVerified: false, bio: 'Learning the ropes. Love banking and FMCG stocks.' },
-  { email: 'priya@demo.com', firstName: 'Priya', lastName: 'Menon', experienceLevel: 'intermediate', isVerified: false, bio: 'IT sector enthusiast. Following TCS, Infy closely.' },
-  { email: 'arjun@demo.com', firstName: 'Arjun', lastName: 'Nair', experienceLevel: 'beginner', isVerified: false, bio: 'Just started my investing journey. Excited to learn!' },
-  { email: 'meera@demo.com', firstName: 'Meera', lastName: 'Iyer', experienceLevel: 'beginner', isVerified: false, bio: 'SIP investor. Long-term wealth creation is my goal.' },
-  { email: 'kiran@demo.com', firstName: 'Kiran', lastName: 'Rao', experienceLevel: 'intermediate', isVerified: false, bio: 'Options trader. Risk management first.' },
-  { email: 'demo@finsocial.com', firstName: 'Demo', lastName: 'User', experienceLevel: 'beginner', isVerified: false, bio: 'Test account for demos.' },
+  { email: 'vikram@demo.com', firstName: 'Vikram', lastName: 'Malhotra', experienceLevel: 'advanced', bio: 'Swing trader. Focus on momentum & breakouts. 10+ years market experience.' },
+  { email: 'ananya@demo.com', firstName: 'Ananya', lastName: 'Patel', experienceLevel: 'advanced', bio: 'Value investor. Long-term positions in quality businesses.' },
+  { email: 'rahul@demo.com', firstName: 'Rahul', lastName: 'Sharma', experienceLevel: 'intermediate', bio: 'Learning the ropes. Love banking and FMCG stocks.' },
+  { email: 'priya@demo.com', firstName: 'Priya', lastName: 'Menon', experienceLevel: 'intermediate', bio: 'IT sector enthusiast. Following TCS, Infy closely.' },
+  { email: 'arjun@demo.com', firstName: 'Arjun', lastName: 'Nair', experienceLevel: 'beginner', bio: 'Just started my investing journey. Excited to learn!' },
+  { email: 'meera@demo.com', firstName: 'Meera', lastName: 'Iyer', experienceLevel: 'beginner', bio: 'SIP investor. Long-term wealth creation is my goal.' },
+  { email: 'kiran@demo.com', firstName: 'Kiran', lastName: 'Rao', experienceLevel: 'intermediate', bio: 'Options trader. Risk management first.' },
+  { email: 'demo@finsocial.com', firstName: 'Demo', lastName: 'User', experienceLevel: 'beginner', bio: 'Test account for demos.' },
 ];
 
 async function main() {
@@ -196,7 +196,7 @@ async function main() {
     {
       userId: priya.id,
       title: 'How to interpret the RSI indicator?',
-      body: 'The Signal Board shows RSI values. What does RSI above 70 or below 30 mean in practice?',
+      body: 'The stock pages show RSI values. What does RSI above 70 or below 30 mean in practice?',
       tags: ['Technical Analysis', 'RSI', 'Intermediate'],
     },
   ];
@@ -218,7 +218,7 @@ async function main() {
     {
       questionId: createdQuestions[0].id,
       userId: ananya.id,
-      body: 'Great question! Also look at patterns: a "Doji" (tiny body) means indecision. A "Hammer" (long lower wick, small body at top) at support is bullish. The FinSocial Signal Board uses these patterns alongside RSI and MACD to generate signals. Check the Stocks page for live examples!',
+      body: 'Great question! Also look at patterns: a "Doji" (tiny body) means indecision. A "Hammer" (long lower wick, small body at top) at support is bullish. Look at the charts on the Stocks page for examples.',
       isAccepted: false,
     },
     {
@@ -267,8 +267,8 @@ async function main() {
       { userId: userMap['kiran@demo.com'].id, content: 'Reminder: apply via ASBA only. Never pay premium for IPO allotments — that\'s illegal.' },
     ],
     'platform-help': [
-      { userId: vikram.id, content: 'Quick tip: Use the Signal Board on the Stocks page to see ML-powered BUY/SELL signals with confidence levels!' },
-      { userId: ananya.id, content: 'For portfolio optimization, click "Optimize" in your Portfolio page to get AI-powered rebalancing suggestions.' },
+      { userId: vikram.id, content: 'Quick tip: Each signal on the Stocks page says how big a move to expect. Its up or down guess is no better than a coin toss.' },
+      { userId: ananya.id, content: 'For portfolio optimization, click "Compare a different mix" on your Portfolio page. It works from past prices only.' },
     ],
     'mutual-funds': [
       { userId: ananya.id, content: 'Index funds vs active funds: For most investors, index funds win due to lower expense ratios. A 0.5% difference in expense ratio costs you lakhs over 20 years.' },
@@ -288,39 +288,9 @@ async function main() {
   }
   console.log('✓ Tribe starter messages seeded');
 
-  // Seed initial signals
-  const signalSeeds = [
-    { stockId: reliance.id, verdict: 'BUY', confidence: 78, reasoning: 'RSI at 42 (neutral zone), MACD bullish crossover. 50-day MA above 200-day MA. Volume surge 18% above 20-day avg.', rsi: 42, macd: 12.4, source: 'ml' },
-    { stockId: tcs.id, verdict: 'HOLD', confidence: 61, reasoning: 'RSI at 58, approaching overbought. MACD positive but flattening. Await Q3 guidance confirmation.', rsi: 58, macd: 8.2, source: 'ml' },
-    { stockId: hdfcbank.id, verdict: 'BUY', confidence: 82, reasoning: 'Strong breakout above 1650 resistance. RSI 55, healthy. Volume 24% above average. Banking sector tailwinds.', rsi: 55, macd: 18.6, source: 'ml' },
-    { stockId: infy.id, verdict: 'BUY', confidence: 71, reasoning: 'RSI 48, room to run. Positive earnings surprise expected. IT sector recovery thesis intact.', rsi: 48, macd: 6.8, source: 'ml' },
-    { stockId: bajfinance.id, verdict: 'SELL', confidence: 65, reasoning: 'RSI 72, overbought territory. MACD showing bearish divergence. Consider booking profits.', rsi: 72, macd: -4.2, source: 'ml' },
-  ];
-
-  for (const s of signalSeeds) {
-    await prisma.signal.create({ data: s });
-  }
-  console.log('✓ Initial signals seeded');
-
-  // Leaderboard snapshots
-  const lbData = [
-    { userId: vikram.id, period: 'weekly', rank: 1, returnsPct: 8.42, tradeCount: 12, winRate: 0.83, portfolioValue: 1480000 },
-    { userId: ananya.id, period: 'weekly', rank: 2, returnsPct: 6.18, tradeCount: 8, winRate: 0.75, portfolioValue: 1380000 },
-    { userId: rahul.id, period: 'weekly', rank: 3, returnsPct: 4.21, tradeCount: 6, winRate: 0.67, portfolioValue: 1180000 },
-    { userId: vikram.id, period: 'monthly', rank: 1, returnsPct: 22.4, tradeCount: 34, winRate: 0.71, portfolioValue: 1480000 },
-    { userId: ananya.id, period: 'monthly', rank: 2, returnsPct: 18.7, tradeCount: 28, winRate: 0.69, portfolioValue: 1380000 },
-    { userId: vikram.id, period: 'alltime', rank: 1, returnsPct: 48.2, tradeCount: 245, winRate: 0.72, portfolioValue: 1480000 },
-    { userId: ananya.id, period: 'alltime', rank: 2, returnsPct: 38.7, tradeCount: 198, winRate: 0.65, portfolioValue: 1380000 },
-  ];
-
-  for (const lb of lbData) {
-    await prisma.leaderboardSnapshot.create({ data: lb });
-  }
-  console.log('✓ Leaderboard snapshots seeded');
-
   console.log('\n🎉 Rich seed complete!');
   console.log('Demo credentials: any user above with password Demo@1234');
-  console.log('e.g. vikram@demo.com / Demo@1234 (Verified Trader)');
+  console.log('e.g. vikram@demo.com / Demo@1234');
 }
 
 function daysAgo(n) {

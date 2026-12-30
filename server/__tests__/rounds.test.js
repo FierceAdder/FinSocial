@@ -110,6 +110,18 @@ describe('POST /:id/call', () => {
     expect((await post(`/${ID}/call`, { direction: 'FLAT' })).body.model).toBeNull();
   });
 
+  it('rejects a reason with a lone surrogate', async () => {
+    const res = await post(`/${ID}/call`, { direction: 'UP', reason: 'up \ud800' });
+    expect(res.status).toBe(400);
+    expect(prisma.roundCall.create).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 to a token for a deleted user', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    expect((await post(`/${ID}/call`, { direction: 'UP' })).status).toBe(401);
+    expect(prisma.roundCall.create).not.toHaveBeenCalled();
+  });
+
   it('answers 409 to a second call', async () => {
     prisma.roundCall.create.mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
     const res = await post(`/${ID}/call`, { direction: 'UP' });

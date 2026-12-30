@@ -217,18 +217,12 @@ def compute_signal(ticker: str) -> dict:
         "direction": {"call": call, "up": up, "flat": flat, "down": down},
         "swing": {"expected_pct": round(expected, 2), "usual_pct": round(usual, 2), "level": level},
         "model_version": model["model_version"],
-        # Fields core-api still reads, all from the direction model
-        "verdict": ["SELL", "HOLD", "BUY"][pick],
-        "confidence": int(round(float(probs[pick]) * 100)),
-        "buy_prob": up,
-        "hold_prob": flat,
-        "sell_prob": down,
-        "model_used": True,
         "reasoning": (
-            f"Expected swing over 5 trading days: about {expected:.1f}%, "
-            f"against {usual:.1f}% usual for this stock ({level}). "
+            # "6 times in 10" is share_of_moves_within_expected_pct in models/metrics.json (tested).
+            f"About 6 times in 10, the move over 5 trading days is under {expected:.1f}% (up or down); "
+            f"{usual:.1f}% is usual for this stock ({level}). "
             f"Direction estimate: up {up:.0%}, flat {flat:.0%}, down {down:.0%}. "
-            "Direction is barely better than guessing. "
+            "Between up and down it is no better than a coin toss. "
             f"Based on prices up to {as_of.isoformat()}."
         ),
         "technicals": {
@@ -253,6 +247,10 @@ def aligned_price_matrix(tickers: list, lookback_days: int = 730) -> pd.DataFram
         real = int(wide[t].count()) if t in wide.columns else 0
         if real < MIN_BARS:
             raise ValueError(f"Not enough price history for {t}: {real} days, need {MIN_BARS}")
+        last = wide[t].last_valid_index().date()
+        if (market_date() - last).days > MAX_STALE_DAYS:
+            raise ValueError(
+                f"Prices for {t} stop on {last}, more than {MAX_STALE_DAYS} days behind the market date")
     prices = wide[tickers].ffill(limit=MAX_FILL_DAYS).dropna()
     if len(prices) < MIN_BARS:
         raise ValueError(
@@ -297,8 +295,12 @@ def optimize():
             "optimizedPortfolio": [],
         }), 503
 
-    tickers = [str(h["ticker"]) for h in holdings if h.get("ticker")]
-    current_alloc = {str(h["ticker"]): float(h.get("currentAlloc", 0)) for h in holdings}
+    current_alloc = {}  # one entry per ticker: a repeated holding adds to its share
+    for h in holdings:
+        if h.get("ticker"):
+            t = str(h["ticker"])
+            current_alloc[t] = current_alloc.get(t, 0.0) + float(h.get("currentAlloc", 0))
+    tickers = list(current_alloc)
 
     try:
         from pypfopt import EfficientFrontier, expected_returns
@@ -342,7 +344,7 @@ def optimize():
                 "targetAlloc": round(target, 1),
                 "reason": (
                     f"{short}: {opt_method.replace('_', ' ')} target {target:.1f}% (now {cur:.1f}%). "
-                    f"Hist ann. return {ann_ret * 100:.1f}%, vol {ann_vol * 100:.1f}% from {len(prices)} DB days."
+                    f"Hist ann. return {ann_ret * 100:.1f}%, vol {ann_vol * 100:.1f}% from {len(prices)} trading days."
                 ),
             })
 
