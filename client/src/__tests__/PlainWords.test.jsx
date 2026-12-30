@@ -33,7 +33,7 @@ api.get.mockImplementation(async (url) => {
   if (url === '/stocks') return { data: [{ id: 'r', ticker: 'RELIANCE.NS', displayTicker: 'RELIANCE', price: 100, changePct: 1, latestSignal: model }] };
   if (url === '/stocks/TCS.NS') return { data: { id: 't', ticker: 'TCS.NS', displayTicker: 'TCS', price: 100, change: 1, changePct: 1, pe: 20, high52: 120, low52: 80, volume: 5200000, latestSignal: model, history: [] } };
   if (url === '/stocks/TCS.NS/sentiment') return { data: { total: 0 } };
-  if (url === '/alerts' || url === '/watchlist' || url === '/feed' || url === '/feed/news') return { data: [] };
+  if (url === '/alerts' || url === '/watchlist' || url.startsWith('/feed/follow') || url === '/feed/trending' || url === '/feed' || url === '/feed/news') return { data: [] };
   if (url === '/calls') return { data: { open: [], scored: [], consensus: [{ stockId: 's', displayTicker: 'TCS', buy: 2, sell: 1 }] } };
   if (url === '/tribe/channels') return { data: [{ id: 'c', slug: 'ipo', name: 'IPO Watch', description: 'Talk about IPO news and SIPs.' }] };
   if (url === '/rounds/me') return { data: { n: 20, correct: 9, hitRate: 0.45, baseline: 0.4, low: 0.26, high: 0.66 } };

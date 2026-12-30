@@ -72,9 +72,9 @@ describe('applyTrade', () => {
 
   it('averages the cost on a BUY and stores the optional fields', async () => {
     const tx = fakeTx({ holding: { id: 'h1', totalQuantity: 2, averageCost: 50 } });
-    const result = await applyTrade(tx, { ...args, side: 'BUY', reason: 'why', parentTradeId: 'p1' });
+    const result = await applyTrade(tx, { ...args, side: 'BUY', reason: 'why' });
     expect(result.holding).toEqual({ totalQuantity: 4, averageCost: 75 });
-    expect(result.trade).toMatchObject({ totalValue: 200, reason: 'why', parentTradeId: 'p1' });
+    expect(result.trade).toMatchObject({ totalValue: 200, reason: 'why' });
   });
 });
 

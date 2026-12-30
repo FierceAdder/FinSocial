@@ -10,7 +10,7 @@ const MAX_REASON_LENGTH = 280;
 
 exports.executeTrade = async (req, res) => {
   try {
-    const { stockId, side, quantity, reason, parentTradeId } = req.body || {};
+    const { stockId, side, quantity, reason } = req.body || {};
     const userId = req.user.userId;
 
     if (!['BUY', 'SELL'].includes(side)) {
@@ -46,7 +46,7 @@ exports.executeTrade = async (req, res) => {
     }
 
     const result = await prisma.$transaction((tx) =>
-      applyTrade(tx, { userId, stock, side, quantity, reason, parentTradeId }));
+      applyTrade(tx, { userId, stock, side, quantity, reason }));
 
     // The trade is committed. Nothing below may report it as failed, or the user retries and trades twice.
     try {
@@ -56,6 +56,7 @@ exports.executeTrade = async (req, res) => {
           userId,
           type: 'trade',
           refId: result.trade.id,
+          ticker: stock.displayTicker,
           payload: {
             side,
             quantity,
@@ -69,7 +70,9 @@ exports.executeTrade = async (req, res) => {
       });
 
       if (global.io) {
-        global.io.emit('feed:new', sanitizeFeedEvent(feedEvent, null));
+        // The trader's own tabs say "You"; everyone else gets the pseudonym.
+        global.io.to(`user:${userId}`).emit('feed:new', sanitizeFeedEvent(feedEvent, userId));
+        global.io.except(`user:${userId}`).emit('feed:new', sanitizeFeedEvent(feedEvent, null));
       }
     } catch (feedErr) {
       logger.warn('Failed to publish trade to the feed', { error: feedErr.message });
@@ -114,33 +117,5 @@ exports.getTradeHistory = async (req, res) => {
   } catch (error) {
     logger.error('getTradeHistory error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch trades' });
-  }
-};
-
-exports.copyTrade = async (req, res) => {
-  try {
-    const { tradeId } = req.params;
-    const userId = req.user.userId;
-
-    const sourceTrade = await prisma.trade.findUnique({
-      where: { id: tradeId },
-      include: { stock: true }
-    });
-
-    if (!sourceTrade) return res.status(404).json({ error: 'Trade not found' });
-
-    // Execute the same trade as the current user
-    req.body = {
-      stockId: sourceTrade.stockId,
-      side: sourceTrade.side,
-      quantity: sourceTrade.quantity,
-      reason: `Copied from trade by community member`,
-      parentTradeId: tradeId,
-    };
-
-    return exports.executeTrade(req, res);
-  } catch (error) {
-    logger.error('copyTrade error', { error: error.message });
-    res.status(500).json({ error: 'Failed to copy trade' });
   }
 };

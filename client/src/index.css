@@ -198,15 +198,36 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .stat-card .stat-label{font-size:.78rem;color:var(--text3);margin-top:2px}
 .chart-area{width:100%;height:260px;position:relative;margin:12px 0}
 .chart-area canvas{width:100%;height:100%;display:block}
-.feed-item{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border)}
+.feed-item{display:flex;align-items:flex-start;gap:12px;padding:12px;border-bottom:1px solid var(--border)}
 .feed-item:last-child{border-bottom:none}
 .feed-av{width:32px;height:32px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700;font-size:.68rem;background:var(--accent);color:#fff}
 .feed-av svg{width:16px;height:16px;color:var(--text3)}
-.feed-body{flex:1;font-size:.85rem;color:var(--text2)}.feed-body strong{color:var(--text)}
+.feed-body{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.85rem;color:var(--text2)}.feed-body strong{color:var(--text)}
 .feed-time{font-size:.72rem;color:var(--text3)}
-.feed-actions{display:flex;gap:6px}
+.feed-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.feed-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:40px;flex-shrink:0}
+.feed-head .card-title{margin:0}
+.feed-tabs{display:flex;gap:4px;flex-shrink:0;margin-bottom:4px}
+.feed-tabs .lb-tab{min-height:40px}
+.dashboard-feed-scroll ul{list-style:none}
+.feed-reason{font-size:.8rem;color:var(--text2);margin-top:2px}
+.feed-comments{margin-top:8px;padding-left:10px;border-left:2px solid var(--border)}
+.feed-comments li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:4px 0}
+.feed-comment-text{min-width:0}
+.feed-comment-text p{white-space:pre-wrap;color:var(--text)}
+.feed-comments form{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:6px}
+.feed-comments textarea{flex:1 1 180px;resize:vertical}
+.feed-comments form .btn{min-height:40px}
 .feed-btn{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border:1px solid var(--border);border-radius:14px;background:none;font-size:.72rem;color:var(--text3);cursor:pointer;transition:all .15s}
 .feed-btn:hover{border-color:var(--text2);color:var(--text2)}
+.dashboard-feed-card .feed-btn{justify-content:center;gap:4px;min-height:40px;padding:3px 10px;border-color:var(--border2);border-radius:20px;font:600 .75rem var(--font);color:var(--text2);white-space:nowrap;flex-shrink:0}
+.dashboard-feed-card .feed-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.dashboard-feed-card .feed-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.dashboard-feed-card .feed-btn.feed-quiet{border-color:transparent;border-radius:var(--radius);padding:3px 6px;font-weight:500}
+.dashboard-feed-card .feed-btn.feed-quiet:hover{border-color:transparent;background:var(--bg3);color:var(--text)}
+.dashboard-feed-card .feed-item{padding:12px 0} /* the card already pads */
+.feed-row{display:flex;flex-wrap:wrap;column-gap:6px}
+.feed-older{display:flex;flex-direction:column;align-items:center;padding:8px 0}
 
 /* ═══ TRIBE ROOMS ═══ */
 .tribe-layout{display:flex;gap:0;height:calc(100vh - 120px);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg)}
@@ -342,6 +363,7 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .leaderboard-card{
   display:flex;flex-direction:column;max-height:min(500px,58vh);min-height:340px;overflow:hidden
 }
+.dashboard-feed-card{max-height:min(720px,80vh);min-height:420px}
 .dashboard-feed-card .card-title,
 .leaderboard-card .card-title{flex-shrink:0}
 .dashboard-feed-scroll,
@@ -373,7 +395,9 @@ table.data-table{width:100%;border-collapse:collapse;font-size:.85rem}
 .lb-stats{display:block;font-size:.72rem;color:var(--text3);margin-top:1px}
 .lb-rate{font-weight:700;font-size:.9rem;flex-shrink:0}
 @media(max-width:600px){
-  .dashboard-feed-card{max-height:min(400px,50vh);min-height:280px}
+  .dashboard-feed-card{max-height:75vh;min-height:360px;padding:14px}
+  /* The avatar is decoration; its width lets the three reactions share a row. */
+  .dashboard-feed-card .feed-av{display:none}
   .leaderboard-card{max-height:none}
   .leaderboard-card .dashboard-lb-scroll{max-height:320px}
   .lb-row{gap:8px;padding:10px 4px}
@@ -510,7 +534,7 @@ button.notif-item{cursor:pointer}
 .trending-card{margin-bottom:20px;overflow:hidden}
 .trending-strip{display:flex;gap:0;overflow-x:auto;scrollbar-width:none}
 .trending-strip::-webkit-scrollbar{display:none}
-.trending-item{display:flex;align-items:center;gap:8px;padding:8px 16px;border-right:1px solid var(--border);flex-shrink:0;cursor:pointer;transition:background .1s;font-size:.82rem}
+.trending-item{background:none;border:0;font-family:var(--font);color:inherit;min-height:40px;display:flex;align-items:center;gap:8px;padding:8px 16px;border-right:1px solid var(--border);flex-shrink:0;cursor:pointer;transition:background .1s;font-size:.82rem}
 .trending-item:last-child{border-right:none}
 .trending-item:hover{background:var(--bg2)}
 .trending-ticker{font-weight:700;font-size:.85rem}
@@ -581,8 +605,6 @@ button.mentor-badge{border:0;font-family:var(--font);cursor:pointer}
 .logout-btn{background:none;border:none;cursor:pointer;color:var(--text3);padding:4px;margin-left:auto;border-radius:4px;transition:all .15s}
 .logout-btn:hover{color:var(--red);background:var(--red-bg)}
 
-/* Feed follow btn */
-.feed-btn.liked{border-color:var(--green);color:var(--green);background:var(--green-bg)}
 
 /* ═══ CHATBOT ═══ */
 .chatbot-wrapper { position: fixed; bottom: 24px; right: 24px; z-index: 90; }
@@ -705,9 +727,6 @@ button.mentor-badge{border:0;font-family:var(--font);cursor:pointer}
 .result-label{font-size:.72rem;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
 .result-val{font-size:.95rem;font-weight:700;font-family:var(--mono)}
 .result-verdict{text-align:center;font-size:.95rem;font-weight:600;padding-top:12px;border-top:1px solid var(--border);margin-top:4px}
-
-/* ═══ LIVE FEED ═══ */
-.feed-item-live{animation:pulse 2s;background:var(--blue-bg)}
 
 /* ═══ MARKET NEWS ═══ */
 .news-feed{max-height:420px;overflow-y:auto}

@@ -56,14 +56,28 @@ describe('Home', () => {
   it('keeps the dashboard when the stocks and feed calls fail', async () => {
     api.get.mockImplementation((url) => {
       if (url === '/portfolio') return Promise.resolve({ data: { balance: 1000000, totalPnl: 0 } });
-      if (url === '/stocks' || url === '/feed') return Promise.reject(new Error('down'));
+      if (url === '/stocks' || url === '/feed' || url === '/feed/trending') return Promise.reject(new Error('down'));
       return Promise.resolve({ data: [] });
     });
     render(<MemoryRouter><Home /></MemoryRouter>);
     expect(await screen.findByText('We could not load stocks.')).toBeTruthy();
-    expect(screen.getByText('We could not load the community feed.')).toBeTruthy();
+    expect(await screen.findByText('We could not load the community feed.')).toBeTruthy();
+    expect(screen.getByText('We could not load trending stocks.')).toBeTruthy();
     expect(screen.getByText(/Practice cash/)).toBeTruthy();
     expect(screen.queryByText('We could not load your dashboard.')).toBeNull();
+  });
+});
+
+describe('Home trending', () => {
+  it('says there are no trades instead of showing price gainers', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/portfolio') return Promise.resolve({ data: { balance: 1000000, totalPnl: 0 } });
+      if (url === '/stocks') return Promise.resolve({ data: [stock('AAA.NS')] });
+      return Promise.resolve({ data: [] });
+    });
+    const { container } = render(<MemoryRouter><Home /></MemoryRouter>);
+    expect(await screen.findByText('No trades in the last 7 days.')).toBeTruthy();
+    expect(container.querySelector('.trending-item')).toBeNull();
   });
 });
 
