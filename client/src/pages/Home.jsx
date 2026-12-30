@@ -238,9 +238,7 @@ const Home = () => {
   }, [user?.id, applyStocks, persistDashboard, attempt]);
 
   useEffect(() => {
-    const home = getDashboardCache();
-    if (isDashboardCacheFresh(user?.id) && home.signalsReady) return;
-    loadSignals();
+    loadSignals(); // cached cards show meanwhile; their vote counts may be out of date
   }, [user?.id, loadSignals]);
 
   const fetchChartBase = useCallback((ticker, silent = false, range = '2y') => {
@@ -525,7 +523,7 @@ const Home = () => {
               <p className="dashboard-section-desc">
                 {signals.length > 0
                   ? 'Largest expected moves over 5 trading days'
-                  : 'How much each share is likely to move'}
+                  : 'How big a move to expect from each share'}
               </p>
             </div>
           </div>

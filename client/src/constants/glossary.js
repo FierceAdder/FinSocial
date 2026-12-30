@@ -21,7 +21,7 @@ const GLOSSARY = {
   tribe: 'The chat rooms here, where people discuss shares and vote in polls. What others say is opinion, not advice.',
   hindsight: 'A practice tool here: pick a past date, pretend you traded then, and see how that would have turned out.',
   sentiment: 'The mood about a share or news story: bullish (expects a rise), neutral (little change) or bearish (expects a fall). From people’s votes or a computer. Opinion only.',
-  'expected-swing': 'How much a price is likely to move over the next 5 trading days (days the market is open), up or down. An estimate, not a promise.',
+  'expected-swing': 'The size a price move stays under about 6 times in 10, up or down, over the next 5 trading days (days the market is open). Not a promise.',
   'blind-replay': 'A game here: see 90 days of a real share, name and dates hidden, then guess if it goes up, stays flat or falls next.',
   'paper-trading': 'Practising buying and selling with pretend money. No real money is gained or lost, so you can learn safely.',
   nse: 'National Stock Exchange of India, one of the country’s two main marketplaces where company shares are bought and sold.',

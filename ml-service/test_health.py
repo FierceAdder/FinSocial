@@ -4,6 +4,7 @@ Run: pytest test_health.py -v
 
 /predict reads stored history only; here the loader is replaced by synthetic bars.
 """
+import json
 import os
 from datetime import timedelta
 
@@ -35,6 +36,14 @@ def client(monkeypatch):
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
+
+
+def test_wording_matches_the_evaluation():
+    """The app says "6 times in 10" and "no better than a coin toss": retraining must not leave them false."""
+    with open(os.path.join(os.path.dirname(service.__file__), "models", "metrics.json")) as f:
+        overall = json.load(f)["overall"]
+    assert round(overall["swing"]["share_of_moves_within_expected_pct"] * 10) == 6
+    assert abs(overall["direction"]["logistic"]["auc_up_vs_down"] - 0.5) < 0.05
 
 
 def test_health_endpoint(client):

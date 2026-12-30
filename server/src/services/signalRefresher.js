@@ -32,14 +32,6 @@ function modelRow(data) {
   };
 }
 
-/** Community votes are stored beside the model's numbers, never blended into them. */
-async function communityVotes(stockId) {
-  const rows = await prisma.sentimentVote.groupBy({ by: ['vote'], where: { stockId }, _count: { vote: true } });
-  const total = rows.reduce((sum, r) => sum + r._count.vote, 0);
-  const bullish = rows.find((r) => r.vote === 'bullish')?._count.vote ?? 0;
-  return { sentimentTotal: total, communityScore: total ? Math.round((bullish / total) * 100) : null };
-}
-
 /** One transaction, so a stock is never without its row. */
 function replaceSignal(stockId, data) {
   return prisma.$transaction([
@@ -48,7 +40,10 @@ function replaceSignal(stockId, data) {
   ]);
 }
 
-/** About the size of the move only: the direction guess is too weak to notify anyone about. */
+/**
+ * About the size of the move only: the direction guess is too weak to notify anyone about.
+ * "6 times in 10" is share_of_moves_within_expected_pct (0.62) in ml-service/models/metrics.json.
+ */
 async function notifyWatchers(stock, row) {
   const watchers = await prisma.watchlistItem.findMany({ where: { stockId: stock.id }, select: { userId: true } });
   const name = stock.ticker.replace(/\.(NS|BO)$/, '');
@@ -58,8 +53,8 @@ async function notifyWatchers(stock, row) {
         userId,
         type: 'signal_alert',
         title: `Bigger moves than usual expected: ${name}`,
-        body: `Likely to move about ${row.expectedSwing.toFixed(1)}% over 5 trading days. `
-          + `Usual for this share: ${row.usualSwing.toFixed(1)}%. This is about size, not direction.`,
+        body: `About 6 times in 10, it moves less than ${row.expectedSwing.toFixed(1)}% either way over 5 trading days. `
+          + `For this share, ${row.usualSwing.toFixed(1)}% is usual. This is about size, not direction.`,
         payload: { ticker: stock.ticker },
       },
     });
@@ -107,7 +102,7 @@ async function refreshAllSignals() {
       }
 
       const row = modelRow(data);
-      await replaceSignal(stock.id, { ...row, ...(await communityVotes(stock.id)) });
+      await replaceSignal(stock.id, row);
 
       // Only a change to wild: a first prediction has nothing to change from.
       if (row.swingLevel === 'wild' && previous?.swingLevel && previous.swingLevel !== 'wild') {

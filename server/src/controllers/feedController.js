@@ -33,6 +33,21 @@ async function buildLatestSignalPool() {
   return [...latestByStock.values()];
 }
 
+/** Votes as they stand now: the signal itself is only recomputed once per market date. */
+async function withLiveVotes(signals) {
+  const rows = await prisma.sentimentVote.groupBy({
+    by: ['stockId', 'vote'],
+    where: { stockId: { in: signals.map((s) => s.stockId) } },
+    _count: { vote: true },
+  });
+  return signals.map((s) => {
+    const mine = rows.filter((r) => r.stockId === s.stockId);
+    const total = mine.reduce((sum, r) => sum + r._count.vote, 0);
+    const bullish = mine.find((r) => r.vote === 'bullish')?._count.vote ?? 0;
+    return { ...s, sentimentTotal: total, communityScore: total ? Math.round((bullish / total) * 100) : null };
+  });
+}
+
 exports.getFeed = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
@@ -92,7 +107,7 @@ exports.getSignalsTop = async (req, res) => {
     // The board is the largest expected moves, so what it shows can be said in one line.
     const signals = [...pool].sort((a, b) => b.expectedSwing - a.expectedSwing).slice(0, limit);
     res.set('Cache-Control', 'no-store');
-    res.json({ signals, stats: summarizeSignalPool(pool) });
+    res.json({ signals: await withLiveVotes(signals), stats: summarizeSignalPool(pool) });
   } catch (error) {
     logger.error('getSignalsTop error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch signals' });
