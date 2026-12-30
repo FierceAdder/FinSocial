@@ -90,7 +90,10 @@ it('checks the database on firing, so a reply it never heard about still cancels
   mockDb.chatMessage.count.mockResolvedValue(1);
   await wait();
   expect(axios.post).not.toHaveBeenCalled();
-  expect(mockDb.chatMessage.count.mock.calls[0][0].where).toMatchObject({ userId: { not: 'u1' }, isBot: false });
+  expect(mockDb.chatMessage.count.mock.calls[0][0].where).toMatchObject({
+    isBot: false,
+    OR: [{ userId: { not: 'u1' } }, { content: { contains: '@finbot', mode: 'insensitive' } }],
+  });
 });
 
 it('ignores other rooms and non-questions, keeps one waiting question per asker, stays quiet on failure', async () => {
@@ -121,4 +124,71 @@ it('trims history and never passes the reply through when it is empty', async ()
   const sent = axios.post.mock.calls[0][1].history;
   expect(sent).toHaveLength(6);
   expect(sent[0]).toEqual({ role: 'user', content: 'x'.repeat(2000) });
+});
+
+it('posts nothing when a person replies while the AI is working', async () => {
+  mockDb.chatMessage.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+  await say('what is a share?');
+  await wait();
+  expect(axios.post).toHaveBeenCalledTimes(1);
+  expect(mockDb.chatMessage.create).not.toHaveBeenCalled();
+});
+
+it('an asker with no allowance left takes none of the hourly slots', async () => {
+  for (let i = 0; i < 20; i += 1) await limiter.allow('spent');
+  for (let i = 0; i < 12; i += 1) {
+    await say('why?', 'spent');
+    await wait();
+  }
+  for (let i = 0; i < 11; i += 1) {
+    await say('why?', `u${i}`);
+    await wait();
+  }
+  expect(posted()).toHaveLength(10);
+});
+
+it('a full hour of automatic answers costs the next asker nothing', async () => {
+  for (let i = 0; i < 10; i += 1) {
+    await say('why?', `u${i}`);
+    await wait();
+  }
+  await say('why?', 'late');
+  await wait();
+  for (let i = 0; i < 20; i += 1) expect(await limiter.allow('late')).toBe(true);
+});
+
+it.each([
+  ['succeeds', () => ({ data: { reply: 'ok' } })],
+  ['fails', () => { throw new Error('down'); }],
+])('runs one @finbot answer per user at a time, and frees it when the call %s', async (_name, outcome) => {
+  let finish;
+  axios.post.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }).then(outcome));
+  const first = say('@finbot one', 'u1', 'ipo');
+  await wait(0);
+  await say('@finbot two', 'u1', 'ipo');
+  expect(axios.post).toHaveBeenCalledTimes(1);
+  expect(events('finbot:notice')[0]).toMatchObject({ room: 'user:u1' });
+  expect(events('finbot:notice')[0].payload.message).toMatch(/still answering/);
+  finish();
+  await first;
+  await say('@finbot three', 'u1', 'ipo');
+  expect(axios.post).toHaveBeenCalledTimes(2);
+  // The refused one cost nothing: two of twenty are spent.
+  for (let i = 0; i < 18; i += 1) expect(await limiter.allow('u1')).toBe(true);
+  expect(await limiter.allow('u1')).toBe(false);
+});
+
+it('an @finbot follow-up in the same room replaces the waiting lounge question', async () => {
+  await say('what is a share?');
+  await say('@finbot what is a share');
+  await wait(600000);
+  expect(axios.post).toHaveBeenCalledTimes(1);
+  expect(posted()).toHaveLength(1);
+});
+
+it('an @finbot message in another room leaves the lounge question waiting', async () => {
+  await say('what is a share?');
+  await say('@finbot hello', 'u1', 'ipo');
+  await wait();
+  expect(posted().map((e) => e.room)).toEqual(['ipo', 'lounge']);
 });

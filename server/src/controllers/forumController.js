@@ -216,11 +216,14 @@ exports.aiSuggest = async (req, res) => {
     const question = await prisma.forumQuestion.findUnique({ where: { id } });
     if (!question) return res.status(404).json({ error: 'Question not found' });
 
+    // The AI service refuses more than 2000 characters across all three.
+    const title = question.title.slice(0, 300);
+    const tags = question.tags.slice(0, 10).map((t) => t.slice(0, 40));
+    const room = 2000 - title.length - tags.join('').length;
     const response = await internalPost(`${GEN_AI_URL}/suggest-answer`, {
-      // The AI service refuses more than 2000 characters.
-      questionTitle: question.title.slice(0, 300),
-      questionBody: question.body.slice(0, 1700),
-      tags: question.tags.slice(0, 10),
+      questionTitle: title,
+      questionBody: question.body.slice(0, room),
+      tags,
     }, { timeout: 30000 });
 
     res.json({ suggestion: response.data.suggestion });

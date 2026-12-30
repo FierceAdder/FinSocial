@@ -11,6 +11,7 @@ const MAX_POSTED = 4000;
 const LOUNGE_WAIT_MS = Number(process.env.FINBOT_LOUNGE_WAIT_MS) || 2 * 60 * 1000;
 const MAX_AUTO_PER_HOUR = 10;
 const MENTION = /@finbot/i;
+const BUSY = 'FinBot is still answering your last question. Please wait for that reply, then ask again.';
 
 /** The only call to the AI service. Never rejects: on failure `reply` is null and `error` says so plainly. */
 async function askFinbot({ message, history }) {
@@ -55,19 +56,27 @@ function tell(userId, roomId, message) {
   global.io?.to(`user:${userId}`).emit('finbot:notice', { roomId, message });
 }
 
+const asking = new Set(); // users with an @finbot answer in progress
+
 async function answerMention({ channelId, userId, content }) {
-  if (!(await aiLimiter.allow(userId))) return tell(userId, channelId, aiLimiter.MESSAGE);
-  setWriting(channelId, 1);
+  if (asking.has(userId)) return tell(userId, channelId, BUSY);
+  asking.add(userId);
   try {
-    const message = content.replace(new RegExp(MENTION, 'gi'), '').trim() || content;
-    const { reply, error } = await askFinbot({ message });
-    if (!reply) return tell(userId, channelId, error);
-    await postFinbotMessage(channelId, reply, userId);
-  } catch (err) {
-    logger.error('FinBot: could not post the reply', { error: err.message });
-    tell(userId, channelId, UNAVAILABLE);
+    if (!(await aiLimiter.allow(userId))) return tell(userId, channelId, aiLimiter.MESSAGE);
+    setWriting(channelId, 1);
+    try {
+      const message = content.replace(new RegExp(MENTION, 'gi'), '').trim() || content;
+      const { reply, error } = await askFinbot({ message });
+      if (!reply) return tell(userId, channelId, error);
+      await postFinbotMessage(channelId, reply, userId);
+    } catch (err) {
+      logger.error('FinBot: could not post the reply', { error: err.message });
+      tell(userId, channelId, UNAVAILABLE);
+    } finally {
+      setWriting(channelId, -1);
+    }
   } finally {
-    setWriting(channelId, -1);
+    asking.delete(userId);
   }
 }
 
@@ -78,18 +87,28 @@ let autoAnswers = []; // times of automatic answers in the last hour (only the L
 
 async function answerLounge({ channelId, userId, content, timestamp }) {
   waiting.delete(userId);
-  const answeredByPerson = () => prisma.chatMessage.count({
-    where: { channelId, userId: { not: userId }, isBot: false, timestamp: { gte: timestamp } },
+  // Another person spoke, or the asker has since asked FinBot directly.
+  const alreadyAnswered = () => prisma.chatMessage.count({
+    where: {
+      channelId,
+      isBot: false,
+      timestamp: { gte: timestamp },
+      OR: [{ userId: { not: userId } }, { content: { contains: '@finbot', mode: 'insensitive' } }],
+    },
   });
-  if (await answeredByPerson()) return;
+  if (await alreadyAnswered()) return;
   const now = Date.now();
   autoAnswers = autoAnswers.filter((t) => now - t < 60 * 60 * 1000);
   if (autoAnswers.length >= MAX_AUTO_PER_HOUR) return;
+  // Held while the allowance is checked, and given back if the asker has none left.
   autoAnswers.push(now);
-  if (!(await aiLimiter.allow(userId))) return;
+  if (!(await aiLimiter.allow(userId))) {
+    autoAnswers.splice(autoAnswers.indexOf(now), 1);
+    return;
+  }
   const { reply } = await askFinbot({ message: content });
   // A person may have answered while the AI was working.
-  if (reply && !(await answeredByPerson())) await postFinbotMessage(channelId, reply, userId);
+  if (reply && !(await alreadyAnswered())) await postFinbotMessage(channelId, reply, userId);
 }
 
 /** Call once for every message a person saved. */
@@ -102,7 +121,14 @@ async function onRoomMessage(message) {
       waiting.delete(askerId);
     }
   }
-  if (MENTION.test(content)) return answerMention(message);
+  if (MENTION.test(content)) {
+    const own = waiting.get(userId);
+    if (own?.channelId === channelId) {
+      clearTimeout(own.timer);
+      waiting.delete(userId);
+    }
+    return answerMention(message);
+  }
   if (!content.endsWith('?')) return;
   const channel = await prisma.tribeChannel.findUnique({ where: { id: channelId } });
   if (channel?.slug !== LOUNGE_SLUG || waiting.has(userId)) return;

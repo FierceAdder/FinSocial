@@ -271,7 +271,18 @@ const Tribe = () => {
         setInput(content);
         setSendError(error);
       } else {
-        setSendError(`Your message to #${roomName} was not sent: "${content}". ${error}`);
+        const short = content.length > 80 ? `${content.slice(0, 80)}...` : content;
+        setSendError(
+          <>
+            Your message to #{roomName} was not sent: &quot;{short}&quot;. {error}
+            {short !== content && (
+              <details>
+                <summary>Show the full message</summary>
+                <div style={{ maxHeight: 120, overflowY: 'auto' }}>{content}</div>
+              </details>
+            )}
+          </>,
+        );
       }
     };
 
@@ -507,7 +518,7 @@ const Tribe = () => {
           </div>
 
           {sendError && (
-            <div className="news-feed-error" role="alert" style={{ margin: '0 16px' }}>
+            <div className="news-feed-error" role="alert" style={{ margin: '0 16px', overflowWrap: 'anywhere' }}>
               {sendError}
             </div>
           )}

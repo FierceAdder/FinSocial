@@ -72,6 +72,42 @@ def test_user_text_is_only_content(client, monkeypatch):
     ]
 
 
+def test_slot_stays_taken_after_a_timeout_until_the_call_ends(monkeypatch):
+    import threading
+    import time
+    from unittest.mock import MagicMock
+    from fastapi.testclient import TestClient
+    import app as service
+
+    monkeypatch.delenv("INTERNAL_SERVICE_KEY", raising=False)
+    release = threading.Event()
+    model = MagicMock()
+
+    def generate(**_):
+        release.wait(5)
+        return MagicMock(text="late answer")
+
+    model.models.generate_content.side_effect = generate
+    # One event loop for all the requests, so the first call can finish after its request has gone.
+    with TestClient(service.app) as client:
+        monkeypatch.setattr(service, "gemini_client", model)
+        monkeypatch.setattr(service, "REQUEST_TIMEOUT_S", 0.05)
+        monkeypatch.setattr(service, "MAX_IN_FLIGHT", 1)
+        ask = lambda: client.post("/chat", json={"message": "hi"}).status_code
+        try:
+            assert ask() == 503  # timed out
+            assert ask() == 503  # refused: the first call still holds the only slot
+            assert model.models.generate_content.call_count == 1
+        finally:
+            release.set()
+        for _ in range(100):
+            if service._in_flight == 0:
+                break
+            time.sleep(0.02)
+        monkeypatch.setattr(service, "REQUEST_TIMEOUT_S", 5)
+        assert ask() == 200
+
+
 def test_slow_model_times_out_and_full_service_refuses(client, monkeypatch):
     import time
     from unittest.mock import MagicMock

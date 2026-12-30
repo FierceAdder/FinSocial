@@ -81,6 +81,20 @@ describe('Tribe', () => {
     fireEvent.click(screen.getByRole('button', { name: /Beta/ }));
     await act(async () => finish('The server did not reply.'));
     expect(screen.getByRole('alert')).toHaveTextContent('Your message to #Alpha was not sent: "hello"');
+    expect(screen.queryByText('Show the full message')).not.toBeInTheDocument();
+  });
+
+  it('shortens a long unsent message and keeps the whole of it readable', async () => {
+    let finish;
+    sendChatMessage.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await open();
+    const long = 'x'.repeat(2000);
+    type(long);
+    fireEvent.click(screen.getByRole('button', { name: /Beta/ }));
+    await act(async () => finish('The server did not reply.'));
+    expect(screen.getByRole('alert')).toHaveTextContent(`"${'x'.repeat(80)}..."`);
+    expect(screen.getByText('Show the full message')).toBeInTheDocument();
+    expect(screen.getByText(long)).toBeInTheDocument();
   });
 
   it('shows the real connection and fetches missed messages once after a reconnect', async () => {
@@ -103,6 +117,32 @@ describe('Tribe', () => {
       <FinBotMessage role="bot" content={'<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[go](javascript:alert(1)) ![p](https://e.example/p.png)'} />,
     );
     expect(container.querySelector('script, img')).toBeNull();
-    expect(container.querySelector('a').getAttribute('href')).toBe('');
+    expect(container.querySelector('a')).toBeNull();
+    expect(container).toHaveTextContent('go (javascript:alert(1))');
+  });
+
+  it.each(['bot', 'assistant'])('never makes a link clickable and never hides where it points (%s)', (role) => {
+    const { container } = render(
+      <FinBotMessage
+        role={role}
+        content={[
+          '[Verify your account](https://evil.example/a)',
+          '<https://auto.example/b>',
+          'https://bare.example/c',
+          '<help@mail.example>',
+          '[by reference][r]',
+          '[![logo](https://img.example/i.png)](https://wrapped.example/d)',
+          '[r]: https://ref.example/e',
+        ].join('\n\n')}
+      />,
+    );
+    expect(container.querySelector('a, img')).toBeNull();
+    const text = container.textContent;
+    expect(text).toContain('Verify your account (https://evil.example/a)');
+    expect(text.split('https://auto.example/b')).toHaveLength(2);
+    expect(text).toContain('https://bare.example/c');
+    expect(text).toContain('help@mail.example');
+    expect(text).toContain('by reference (https://ref.example/e)');
+    expect(text).toContain('(https://wrapped.example/d)');
   });
 });
