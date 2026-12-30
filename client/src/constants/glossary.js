@@ -1,0 +1,32 @@
+// Plain-word definitions for <Term id>. At most 30 words, for someone who has never bought a share.
+const GLOSSARY = {
+  pnl: 'Profit and loss: how much money you have gained or lost, comparing what your shares are worth, or sold for, with what you paid.',
+  lakh: 'One hundred thousand, written 1,00,000 in India. So ₹10 lakh is ₹10,00,000.',
+  hold: 'Neither buying nor selling: keeping what you own, or waiting. As an opinion, it means no clear reason to act either way.',
+  'buy-signal': 'An opinion, from people here or from a computer model, that a share looks worth buying. It is not advice and can be wrong.',
+  'sell-signal': 'An opinion, from people here or from a computer model, that a share looks worth selling. It is not advice and can be wrong.',
+  confidence: 'How strongly a buy, sell or hold opinion leans, from 0 to 100. It mixes a computer model’s view with people’s votes. It is not a promise.',
+  rsi: 'Relative Strength Index: a 0 to 100 score of recent price rises against falls. Above 70 suggests a fast rise, below 30 a fast fall.',
+  macd: 'Moving Average Convergence Divergence: recent average price minus a longer-term average. Above zero, prices have been rising lately; below zero, falling.',
+  pe: 'Price to earnings: share price divided by the company’s yearly profit per share. A P/E of 20 means paying ₹20 for each ₹1 of profit.',
+  '52-week': 'The highest and lowest prices a share reached in the year up to the day the app’s prices are from. Shows where that day’s price sits.',
+  volume: 'How many shares changed hands in a period, such as one day. High volume means lots of buying and selling.',
+  candlestick: 'A chart shape showing a period’s first, last, highest and lowest price. The thick part joins first and last; green means it ended higher than it started.',
+  'average-cost': 'The average price you paid for each share you still own. Buy one at ₹100 and one at ₹120, and it is ₹110.',
+  'market-date': 'The day the app’s prices are from: at least 31 days ago, older after weekends or holidays. You see prices as they stood then, not today’s.',
+  baseline: 'The score you would get by always giving the most common answer. A prediction only shows skill if it beats this.',
+  sharpe: 'Reward for risk: the extra money earned above a safe bank deposit, divided by how much the value jumped around. Higher is better.',
+  sip: 'Systematic Investment Plan: putting in a fixed amount regularly, often monthly, usually into a mutual fund (many people’s money, invested together).',
+  ipo: 'Initial Public Offering: the first time a company sells its shares to the public. Afterwards, people can trade them with each other.',
+  tribe: 'The chat rooms here, where people discuss shares and vote in polls. What others say is opinion, not advice.',
+  hindsight: 'A practice tool here: pick a past date, pretend you traded then, and see how that would have turned out.',
+  sentiment: 'The mood about a share or news story: bullish (expects a rise), neutral (little change) or bearish (expects a fall). From people’s votes or a computer. Opinion only.',
+  'expected-swing': 'How much a price is likely to move over the next 5 trading days (days the market is open), up or down. An estimate, not a promise.',
+  'blind-replay': 'A game here: see 90 days of a real share, name and dates hidden, then guess if it goes up, stays flat or falls next.',
+  'paper-trading': 'Practising buying and selling with pretend money. No real money is gained or lost, so you can learn safely.',
+  nse: 'National Stock Exchange of India, one of the country’s two main marketplaces where company shares are bought and sold.',
+  portfolio: 'All the investments you own, taken together. Here, it is the shares in your practice account.',
+  diversification: 'Spreading money across different companies and kinds of business, so one bad result hurts less. It lowers risk but cannot remove it.',
+};
+
+export default GLOSSARY;
