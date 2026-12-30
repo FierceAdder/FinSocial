@@ -42,6 +42,36 @@ describe('RoundCard', () => {
     await settle();
     ['1', '2', '3'].forEach((key) => fireEvent.keyDown(document.body, { key }));
     expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('button', { name: /^Up/ })[0]).not.toHaveAttribute('aria-keyshortcuts');
+  });
+
+  it('shows the result already saved when the call answers 409', async () => {
+    api.post.mockRejectedValue({ response: { status: 409, data: { error: 'You have already called this round.' } } });
+    render(card());
+    await settle();
+    round = { ...unplayed, reveal, reason: null };
+    fireEvent.click(screen.getByRole('button', { name: /^Down/ }));
+    await settle();
+    expect(screen.getByText('You said Up. Tata Consultancy Services fell 3.2%.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /the price fell/ })).toHaveFocus();
+    expect(screen.queryByText('You have already called this round.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the latest message is brought into view', false, 1],
+    ['an older message is left where it is', true, 0],
+  ])('once loaded, %s', async (_, newer, times) => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(
+      <div className="tribe-messages">
+        <div className="msg-row">{card()}</div>
+        {newer && <div className="msg-row">later</div>}
+      </div>,
+    );
+    await settle();
+    expect(scroll).toHaveBeenCalledTimes(times);
+    delete Element.prototype.scrollIntoView;
   });
 
   it('calls from the card for this room, shows the room, and refetches once for a burst', async () => {
@@ -71,8 +101,11 @@ describe('RoundCard', () => {
     expect(screen.getByText('You said Up. Tata Consultancy Services fell 3.2%.')).toBeInTheDocument();
     expect(screen.queryByText('chart')).not.toBeInTheDocument();
     expect(roomFetches()).toBe(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    const show = screen.getByRole('button', { name: 'Show' });
+    show.focus();
+    fireEvent.click(show);
     await settle();
+    expect(screen.getByRole('button', { name: 'Hide' })).toHaveFocus();
     expect(screen.getByText('chart')).toBeInTheDocument();
     expect(roomFetches()).toBe(1);
   });

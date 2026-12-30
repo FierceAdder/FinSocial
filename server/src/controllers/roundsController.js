@@ -12,7 +12,7 @@ const callSchema = z.object({
     .refine((r) => !r.includes('\0') && r.isWellFormed(), 'reason has a character that cannot be saved')
     .nullish()
     .transform((r) => r || null),
-  channelId: z.string().max(64).optional(), // sent by a Tribe room's card
+  channelId: z.uuid({ error: 'channelId is not a room id' }).optional(), // sent by a Tribe room's card
 });
 
 const notFound = (res) => res.status(404).json({ error: 'Round not found' });

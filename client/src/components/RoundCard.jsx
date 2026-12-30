@@ -8,14 +8,6 @@ const NAME = { UP: 'Up', FLAT: 'Flat', DOWN: 'Down' };
 const SEEN_MS = 300; // so scrolling past a long history does not load every card
 const BURST_MS = 1000;
 
-// ReplayRound calls on 1, 2 and 3 for every chart on screen, which in a room could call several at once.
-// shortcut: swallow those keys before it hears them; remove once ReplayRound's `shortcuts` prop is merged.
-function blockCallKeys(e) {
-  if (['1', '2', '3'].includes(e.key) && !e.target.closest?.('input, textarea, select, [contenteditable]')) {
-    e.stopPropagation();
-  }
-}
-
 function resultLine({ direction, returnPct, outcome, name }) {
   const size = `${Math.abs(returnPct).toFixed(1)}%`;
   const moved = outcome === 'UP' ? `rose ${size}` : outcome === 'DOWN' ? `fell ${size}` : 'stayed flat';
@@ -55,21 +47,18 @@ function RoomCalls({ room }) {
 export default function RoundCard({ roundId, channelId, socket }) {
   const ref = useRef(null);
   const latest = useRef(0);
+  const follow = useRef(false);
   const [seen, setSeen] = useState(!window.IntersectionObserver);
   const [round, setRound] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [open, setOpen] = useState(true);
+  const [toggled, setToggled] = useState(false); // Show or Hide was pressed
   const [room, setRoom] = useState(null);
   const [roomError, setRoomError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const reveal = round?.reveal;
   const showRoom = Boolean(reveal) && open;
-
-  useEffect(() => {
-    window.addEventListener('keydown', blockCallKeys, true);
-    return () => window.removeEventListener('keydown', blockCallKeys, true);
-  }, []);
 
   useEffect(() => {
     if (seen) return undefined;
@@ -87,6 +76,10 @@ export default function RoundCard({ roundId, channelId, socket }) {
 
   const load = useCallback(() => apiClient.get(`/rounds/${roundId}`)
     .then(({ data }) => {
+      // Measured before the chart makes the card taller: only the latest message, for a reader at the bottom.
+      const box = ref.current?.closest('.tribe-messages');
+      follow.current = Boolean(box) && box.scrollHeight - box.scrollTop - box.clientHeight < 40
+        && !ref.current.closest('.msg-row').nextElementSibling?.matches('.msg-row');
       setRound(data);
       setLoadError(null);
       return data;
@@ -97,6 +90,13 @@ export default function RoundCard({ roundId, channelId, socket }) {
     // An already played round starts as one line.
     if (seen) load().then((data) => { if (data?.reveal) setOpen(false); });
   }, [seen, load]);
+
+  // "nearest" shows the whole card, or its top when it is taller than the chat.
+  useEffect(() => {
+    if (!follow.current) return;
+    follow.current = false;
+    ref.current.scrollIntoView?.({ block: 'nearest' });
+  }, [round]);
 
   const loadRoom = useCallback(() => {
     const request = ++latest.current;
@@ -157,7 +157,7 @@ export default function RoundCard({ roundId, channelId, socket }) {
         {reveal && (
           <div className="round-line">
             <span>{resultLine(reveal)}</span>
-            <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => { setOpen(!open); setToggled(true); }}>
               {open ? 'Hide' : 'Show'}
             </button>
           </div>
@@ -171,6 +171,7 @@ export default function RoundCard({ roundId, channelId, socket }) {
             busy={busy}
             error={error}
             shortcuts={false}
+            keepFocus={toggled}
           />
         )}
         {showRoom && (room ? <RoomCalls room={room} /> : !roomError && <p>Loading the room&rsquo;s calls…</p>)}

@@ -45,10 +45,10 @@ const matches = (m, where) => Object.entries(where).every(([key, want]) => {
   return m[key] === want;
 });
 
-const start = (user = 'u1', room = 'c1') => request(app).post(`/api/tribe/channels/${room}/rounds`).set(as(user));
-const split = (user = 'u1', room = 'c1') => request(app).get(`/api/tribe/channels/${room}/rounds/${ID}/calls`).set(as(user));
+const start = (user = 'u1', room = '00000000-0000-4000-8000-0000000000c1') => request(app).post(`/api/tribe/channels/${room}/rounds`).set(as(user));
+const split = (user = 'u1', room = '00000000-0000-4000-8000-0000000000c1') => request(app).get(`/api/tribe/channels/${room}/rounds/${ID}/calls`).set(as(user));
 const call = (user, body) => request(app).post(`/api/rounds/${ID}/call`).set(as(user)).send(body);
-const posted = (channelId = 'c1', minutesAgo = 10, userId = 'u1') => rows.push({
+const posted = (channelId = '00000000-0000-4000-8000-0000000000c1', minutesAgo = 10, userId = 'u1') => rows.push({
   id: `m${rows.length}`, channelId, userId, roundId: ID, timestamp: new Date(Date.now() - minutesAgo * 60000),
 });
 
@@ -75,8 +75,8 @@ beforeEach(() => {
 it('posts only the round id, over the socket and in history', async () => {
   const res = await start();
   expect(res.status).toBe(201);
-  expect(res.body.message).toMatchObject({ channelId: 'c1', roundId: ID, content: 'Started a Blind Replay round' });
-  expect(events).toEqual([expect.objectContaining({ roomId: 'c1', name: 'receive_message' })]);
+  expect(res.body.message).toMatchObject({ channelId: '00000000-0000-4000-8000-0000000000c1', roundId: ID, content: 'Started a Blind Replay round' });
+  expect(events).toEqual([expect.objectContaining({ roomId: '00000000-0000-4000-8000-0000000000c1', name: 'receive_message' })]);
 
   prisma.chatMessage.findMany.mockImplementation(async () => [...rows]);
   const history = await request(app).get('/api/tribe/channels/c1/messages').set(as('u2'));
@@ -90,7 +90,7 @@ it('leaves the starter\'s pending round alone', async () => {
   prisma.replayRound.findFirst.mockResolvedValue(round);
   expect((await start()).status).toBe(201);
   expect(prisma.replayRound.findFirst.mock.calls[0][0].where).toMatchObject({
-    id: { not: 'pending-1' }, calls: { none: { userId: 'u1' } }, messages: { none: { channelId: 'c1' } },
+    id: { not: 'pending-1' }, calls: { none: { userId: 'u1' } }, messages: { none: { channelId: '00000000-0000-4000-8000-0000000000c1' } },
   });
   expect(prisma.user.update).not.toHaveBeenCalled();
   expect(prisma.user.updateMany).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe('limits, each refused to the asker only', () => {
   };
 
   it('a second round within minutes in the same room', async () => {
-    posted('c1', 2, 'u2');
+    posted('00000000-0000-4000-8000-0000000000c1', 2, 'u2');
     refused(await start(), /few minutes ago/);
   });
 
@@ -115,7 +115,7 @@ describe('limits, each refused to the asker only', () => {
   });
 
   it('a seventh round in one room in an hour', async () => {
-    for (let i = 0; i < 6; i += 1) posted('c1', 20, `other${i}`);
+    for (let i = 0; i < 6; i += 1) posted('00000000-0000-4000-8000-0000000000c1', 20, `other${i}`);
     refused(await start(), /plenty of rounds/);
   });
 
@@ -136,9 +136,9 @@ it('refuses the split and reasons before calling', async () => {
 });
 
 it('refuses a round that was not posted in this room', async () => {
-  posted('c2');
-  prisma.roundCall.findUnique.mockResolvedValue({ channelId: 'c2' });
-  expect((await split('u1', 'c1')).status).toBe(404);
+  posted('00000000-0000-4000-8000-0000000000c2');
+  prisma.roundCall.findUnique.mockResolvedValue({ channelId: '00000000-0000-4000-8000-0000000000c2' });
+  expect((await split('u1', '00000000-0000-4000-8000-0000000000c1')).status).toBe(404);
   expect(prisma.roundCall.findMany).not.toHaveBeenCalled();
 });
 
@@ -152,24 +152,30 @@ it('counts and quotes only calls made from this room\'s card', async () => {
   expect(body).toMatchObject({ n: 2, up: 2, flat: 0, down: 0, countsMine: false });
   expect(body.reasons).toEqual([expect.objectContaining({ reason: 'rising', isMe: false })]);
   expect(body.reasons[0].userId).toBeUndefined();
-  expect(prisma.roundCall.groupBy.mock.calls[0][0].where).toEqual({ roundId: ID, channelId: 'c1' });
-  expect(prisma.roundCall.findMany.mock.calls[0][0].where).toMatchObject({ roundId: ID, channelId: 'c1' });
+  expect(prisma.roundCall.groupBy.mock.calls[0][0].where).toEqual({ roundId: ID, channelId: '00000000-0000-4000-8000-0000000000c1' });
+  expect(prisma.roundCall.findMany.mock.calls[0][0].where).toMatchObject({ roundId: ID, channelId: '00000000-0000-4000-8000-0000000000c1' });
 });
 
 it('two people calling at once: both saved for the room, which hears the round id and nothing else', async () => {
   posted();
   const results = await Promise.all([
-    call('u1', { direction: 'UP', reason: 'secret reason', channelId: 'c1' }),
-    call('u2', { direction: 'DOWN', channelId: 'c1' }),
+    call('u1', { direction: 'UP', reason: 'secret reason', channelId: '00000000-0000-4000-8000-0000000000c1' }),
+    call('u2', { direction: 'DOWN', channelId: '00000000-0000-4000-8000-0000000000c1' }),
   ]);
   expect(results.map((r) => r.status)).toEqual([200, 200]);
-  expect(prisma.roundCall.create.mock.calls.map(([{ data }]) => data.channelId)).toEqual(['c1', 'c1']);
-  const sent = { roomId: 'c1', name: 'tribe:round_call', data: { roundId: ID } };
+  expect(prisma.roundCall.create.mock.calls.map(([{ data }]) => data.channelId)).toEqual(['00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-0000000000c1']);
+  const sent = { roomId: '00000000-0000-4000-8000-0000000000c1', name: 'tribe:round_call', data: { roundId: ID } };
   expect(events).toEqual([sent, sent]);
 });
 
 it('does not count a call for a room that never had the round', async () => {
-  expect((await call('u1', { direction: 'UP', channelId: 'c9' })).status).toBe(200);
+  expect((await call('u1', { direction: 'UP', channelId: '00000000-0000-4000-8000-0000000000c9' })).status).toBe(200);
   expect(prisma.roundCall.create.mock.calls[0][0].data.channelId).toBeUndefined();
   expect(events).toEqual([]);
+});
+
+it('refuses a room id the database cannot hold', async () => {
+  const res = await call('u1', { direction: 'UP', channelId: 'c\0' });
+  expect(res.status).toBe(400);
+  expect(prisma.chatMessage.findFirst).not.toHaveBeenCalled();
 });
