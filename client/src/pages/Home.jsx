@@ -67,8 +67,8 @@ const Home = () => {
   const [signalsError, setSignalsError] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // undefined until known, null when there is nothing to show. The dashboard waits for it, so the card never pushes the page down.
-  const [firstSteps, setFirstSteps] = useState(() => (getDashboardCache().firstStepsHidden ? null : undefined));
+  // undefined until known, null when the card stays away. The dashboard waits a little for it, so the card never pushes the page down.
+  const [firstSteps, setFirstSteps] = useState(() => (getDashboardCache().firstStepsHidden ? null : getDashboardCache().firstSteps));
   const titleRef = useRef(null);
   const [stocksState, setStocksState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
   const [feedState, setFeedState] = useState(cachedInit?.feedItems?.length ? 'ok' : 'loading');
@@ -245,13 +245,23 @@ const Home = () => {
       .then((r) => {
         if (cancelled) return;
         const s = r.data;
-        // Dismissed or finished stays that way, so later visits do not wait for the answer.
-        if (s.dismissed || (s.playedRound && s.askedQuestion && s.placedTrade)) persistDashboard({ firstStepsHidden: true });
-        setFirstSteps(s);
+        // Dismissed or finished stays that way, so later visits do not ask again.
+        const firstStepsHidden = Boolean(s.dismissed || (s.playedRound && s.askedQuestion && s.placedTrade));
+        // fetchedAt is kept: this says nothing about how old the rest of the dashboard is.
+        persistDashboard({ firstSteps: s, firstStepsHidden, fetchedAt: getDashboardCache().fetchedAt });
+        // null means the page was already shown without the card.
+        setFirstSteps((shown) => (shown === null ? null : s));
       })
-      .catch(() => { if (!cancelled) setFirstSteps(null); });
+      .catch(() => { if (!cancelled) setFirstSteps((shown) => shown ?? null); });
     return () => { cancelled = true; };
   }, [user?.id, attempt, persistDashboard]);
+
+  const dashboardReady = Boolean(portfolioStats);
+  useEffect(() => {
+    if (!dashboardReady || firstSteps !== undefined) return undefined;
+    const grace = setTimeout(() => setFirstSteps(null), 1500);
+    return () => clearTimeout(grace);
+  }, [dashboardReady, firstSteps]);
 
   const hideFirstSteps = () => {
     persistDashboard({ firstStepsHidden: true });
