@@ -31,16 +31,16 @@ describe('finbotConnectError', () => {
   });
 
   it('handles network errors', () => {
-    expect(finbotConnectError({ code: 'ERR_NETWORK' }).reply).toMatch(/could not reach the core API/i);
+    expect(finbotConnectError({ code: 'ERR_NETWORK' }).reply).toMatch(/could not be reached/i);
   });
 
   it('does not treat null as a network error', () => {
-    expect(finbotConnectError(null).reply).toMatch(/responded but without a FinBot reply/i);
+    expect(finbotConnectError(null).reply).toMatch(/could not answer/i);
   });
 });
 
 describe('unexpectedFinbotResponse', () => {
   it('returns a distinct message', () => {
-    expect(unexpectedFinbotResponse().reply).toMatch(/without a FinBot reply/i);
+    expect(unexpectedFinbotResponse().reply).toMatch(/could not answer/i);
   });
 });

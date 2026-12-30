@@ -1,18 +1,24 @@
 """
-Shared feature engineering for train_model.py and app.py (inference).
-Keep training and /predict in sync.
+Shared by training (walk_forward.py, train_model.py) and /predict (app.py), so the two
+cannot drift: price loading, features, and prediction from the saved JSON model.
+
+Every feature on a given day uses only bars up to and including that day.
 """
 from __future__ import annotations
 
-import os
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
+from sqlalchemy import text
 
-# Label: forward return over N days exceeds threshold (fraction, e.g. 0.015 = +1.5%)
-LABEL_HORIZON_DAYS = int(os.environ.get("ML_LABEL_HORIZON_DAYS", "5"))
-LABEL_THRESHOLD = float(os.environ.get("ML_LABEL_THRESHOLD", "0.015"))
-LABEL_SELL_THRESHOLD = float(os.environ.get("ML_LABEL_SELL_THRESHOLD", "-0.015"))  # symmetric
+# Direction label: the 5-trading-day forward return is above +1.5% (up), below -1.5% (down) or flat.
+LABEL_HORIZON_DAYS = 5
+LABEL_THRESHOLD = 0.015
+LABEL_SELL_THRESHOLD = -0.015
+MIN_BARS = 60
+MARKET_LAG_DAYS = 31  # price data is only used once it is this old (SEBI 30-day rule)
+CLASS_NAMES = ["DOWN", "FLAT", "UP"]  # class 0, 1, 2
 
 FEATURE_COLUMNS = [
     # --- Returns / momentum ---
@@ -42,6 +48,43 @@ FEATURE_COLUMNS = [
     "bb_width_ratio",  # BB width / SMA20 — volatility regime
     "atr_ratio",       # 14-day ATR as % of price
 ]
+
+# Inputs of the swing model: log realised (v) and Parkinson (k) daily volatility over 5, 20
+# and 60 days, and the 20-day volatility of the equal-weighted market (mv).
+SWING_COLUMNS = ["v5", "k5", "v20", "k20", "v60", "k60", "mv"]
+
+
+def market_date():
+    """Newest price date anything here may read: 31 days before today in India."""
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30) - timedelta(days=MARKET_LAG_DAYS)).date()
+
+
+def normalize_database_url(url: str) -> str:
+    """Strip quotes from .env and require SSL for Render Postgres from local/dev."""
+    url = (url or "").strip().strip('"').strip("'")
+    if "render.com" in url and "sslmode=" not in url:
+        url += ("&" if "?" in url else "?") + "sslmode=require"
+    return url
+
+
+def load_history(engine, ticker: str | None = None, since=None, until=None) -> pd.DataFrame:
+    """StockHistory rows (date, OHLCV, ticker), never newer than the market date."""
+    until = min(until or market_date(), market_date())
+    where, params = ["sh.date < :until"], {"until": until + timedelta(days=1)}
+    if ticker is not None:
+        where.append("s.ticker = :ticker")
+        params["ticker"] = ticker
+    if since:
+        where.append("sh.date >= :since")
+        params["since"] = since
+    query = text(
+        'SELECT sh.date, sh.open, sh.high, sh.low, sh.close, sh.volume, s.ticker '
+        'FROM "StockHistory" sh JOIN "Stock" s ON s.id = sh."stockId" '
+        f'WHERE {" AND ".join(where)} ORDER BY s.ticker, sh.date'
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(query, params).fetchall()
+    return pd.DataFrame(rows, columns=["date", "open", "high", "low", "close", "volume", "ticker"])
 
 
 def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
@@ -125,7 +168,7 @@ def calculate_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_ml_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Scale-free features for XGBoost."""
+    """Indicator and return features."""
     df = calculate_technical_indicators(df)
     close = df["close"].astype(float)
     vol = df["volume"].astype(float).clip(lower=0)
@@ -193,67 +236,76 @@ def add_target(df: pd.DataFrame, horizon: int = LABEL_HORIZON_DAYS, threshold: f
     return df
 
 
-def build_training_frame(raw_df: pd.DataFrame, horizon: int = LABEL_HORIZON_DAYS, threshold: float = LABEL_THRESHOLD, sell_threshold: float = LABEL_SELL_THRESHOLD) -> pd.DataFrame:
-    """Per-ticker feature rows with date, target, and FEATURE_COLUMNS."""
-    raw_df = normalize_ohlcv(raw_df)
+def market_volatility(bars: pd.DataFrame) -> pd.Series:
+    """By date: log of the 20-day volatility of the equal-weighted market's daily return."""
+    returns = [prepare_ohlcv_history(g)["close"].pct_change() for _, g in bars.groupby("ticker")]
+    market = pd.concat(returns, axis=1).sort_index().mean(axis=1)
+    return np.log(market.rolling(20).std() + 1e-6)
+
+
+def stock_features(bars: pd.DataFrame) -> pd.DataFrame:
+    """One stock's bars to one row per day: features, plus outcomes (fwd, fv, target).
+
+    fwd is the 5-day forward return and fv the log of the root-mean-square daily log return
+    over the next 5 days. Both are NaN on the last 5 rows. The caller adds "mv".
+    """
+    df = add_ml_features(prepare_ohlcv_history(bars))
+    squared = np.log(df["close"]).diff() ** 2
+    parkinson = np.log(df["high"] / df["low"]) ** 2 / (4 * np.log(2))
+    for n in (5, 20, 60):
+        # 60 bars give only 59 returns, so the longest window accepts 59
+        need = min(n, MIN_BARS - 1)
+        df[f"v{n}"] = np.log(np.sqrt(squared.rolling(n, min_periods=need).mean()) + 1e-6)
+        df[f"k{n}"] = np.log(np.sqrt(parkinson.rolling(n, min_periods=need).mean()) + 1e-6)
+
+    h = LABEL_HORIZON_DAYS
+    df = add_target(df)
+    df["fwd"] = df["close"].shift(-h) / df["close"] - 1.0
+    df["fv"] = np.log(np.sqrt(squared.shift(-h).rolling(h).mean()) + 1e-6)
+    return df.replace([np.inf, -np.inf], np.nan)
+
+
+def feature_table(bars: pd.DataFrame) -> pd.DataFrame:
+    """All stocks' rows, with the market column. bars needs date, OHLCV and ticker."""
+    market = market_volatility(bars)
     parts = []
-
-    groups = raw_df.groupby("ticker") if "ticker" in raw_df.columns else [(None, raw_df)]
-    for _ticker, grp in groups:
-        grp = grp.sort_values("date") if "date" in grp.columns else grp.reset_index(drop=True)
-        grp = add_ml_features(grp)
-        grp = add_target(grp, horizon=horizon, threshold=threshold, sell_threshold=sell_threshold)
-        grp = grp.iloc[:-horizon]
-        parts.append(grp)
-
-    if not parts:
-        return pd.DataFrame()
-
-    combined = pd.concat(parts, ignore_index=True)
-    combined = combined.dropna(subset=FEATURE_COLUMNS + ["target"])
-    return combined
+    for ticker, group in bars.groupby("ticker"):
+        df = stock_features(group)
+        df["ticker"] = ticker
+        df["mv"] = df["date"].map(market)
+        parts.append(df)
+    return pd.concat(parts, ignore_index=True)
 
 
-def latest_feature_row(df: pd.DataFrame) -> pd.Series | None:
-    """Last row's model features from OHLCV history (for /predict)."""
-    prepared = prepare_ohlcv_history(df)
-    if prepared.empty or len(prepared) < 60:
-        return None
-
-    enriched = add_ml_features(prepared)
-    if enriched.empty:
-        return None
-
-    # Prefer latest bar; walk back if partial/duplicate import left NaNs on last day
-    for i in range(1, min(8, len(enriched)) + 1):
-        row = enriched.iloc[-i]
-        subset = row[FEATURE_COLUMNS]
-        if not subset.isna().any():
-            return subset
-
-    return None
+def _linear(part: dict, X) -> np.ndarray:
+    z = (np.asarray(X, dtype=float) - part["mean"]) / part["scale"]
+    return z @ np.asarray(part["coef"]).T + part["intercept"]
 
 
-def missing_feature_columns(df: pd.DataFrame) -> list[str]:
-    """Which FEATURE_COLUMNS are NaN on the latest bar (for logging)."""
-    prepared = prepare_ohlcv_history(df)
-    if prepared.empty:
-        return list(FEATURE_COLUMNS)
-    enriched = add_ml_features(prepared)
-    if enriched.empty:
-        return list(FEATURE_COLUMNS)
-    row = enriched.iloc[-1]
-    return [c for c in FEATURE_COLUMNS if pd.isna(row[c])]
+def direction_probabilities(model: dict, X) -> np.ndarray:
+    """Multinomial logistic regression: columns are down, flat, up."""
+    scores = _linear(model["direction"], X)
+    scores = np.exp(scores - scores.max(axis=1, keepdims=True))
+    return scores / scores.sum(axis=1, keepdims=True)
 
 
-def display_technicals(df: pd.DataFrame) -> dict:
-    """Human-readable RSI/MACD/close for API responses."""
-    enriched = add_ml_features(prepare_ohlcv_history(df))
-    if enriched.empty:
-        return {}
-    latest = enriched.iloc[-1]
-    return {
-        "rsi": round(float(latest["rsi"]), 2),
-        "macd": round(float(latest["macd"]), 4),
-        "close": round(float(latest["close"]), 2),
-    }
+def predicted_log_volatility(model: dict, X) -> np.ndarray:
+    return _linear(model["swing"], X)
+
+
+def swing_pct(log_volatility):
+    """Typical size of a 5-day move, in percent: 100 * sqrt(5) * exp(log_volatility).
+
+    That is one standard deviation of the 5-day log return, taking the root-mean-square
+    daily log return and treating days as independent. It is a size, not a direction. In the
+    walk-forward evaluation about 62% of 5-day moves were within it (see metrics.json).
+    """
+    return 100 * np.sqrt(LABEL_HORIZON_DAYS) * np.exp(log_volatility)
+
+
+def swing_level(model: dict, expected: float, usual: float) -> str:
+    """calm or wild when expected / usual is in the bottom or top fifth seen in evaluation."""
+    ratio = expected / usual
+    if ratio < model["swing"]["calm_below"]:
+        return "calm"
+    return "wild" if ratio > model["swing"]["wild_above"] else "usual"
