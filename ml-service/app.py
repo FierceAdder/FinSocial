@@ -242,7 +242,7 @@ def aligned_price_matrix(tickers: list, lookback_days: int = 730) -> pd.DataFram
     """Daily closes on the dates when every holding has a price."""
     wide = load_close_panel(tickers, lookback_days)
     if len(tickers) < 2:
-        raise ValueError("Need at least 2 holdings to optimize")
+        raise ValueError("To compare a mix you need shares in at least 2 companies")
     for t in tickers:
         real = int(wide[t].count()) if t in wide.columns else 0
         if real < MIN_BARS:

@@ -97,7 +97,7 @@ exports.optimizePortfolio = async (req, res) => {
     res.json(mlResponse.data);
   } catch (error) {
     const status = error.response?.status || 500;
-    const payload = error.response?.data || { error: 'Optimization service unavailable' };
+    const payload = error.response?.data || { error: 'We could not work out a mix right now.' };
     logger.error('optimizePortfolio error', { error: error.message, status, payload });
     res.status(status).json(payload);
   }

@@ -74,7 +74,7 @@ const ForumDetail = () => {
       setQuestion((prev) => ({ ...prev, answers: [...(prev.answers || []), r.data] }));
       setAnswerBody('');
     } catch {
-      alert('Failed to post answer');
+      alert('We could not post your answer.');
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +87,7 @@ const ForumDetail = () => {
       setAiSuggestion(r.data.suggestion);
       setAnswerBody(r.data.suggestion);
     } catch (err) {
-      alert(err.response?.data?.error || 'AI suggestion unavailable');
+      alert(err.response?.data?.error || 'AI could not write a draft just now.');
     } finally {
       setLoadingAi(false);
     }
@@ -173,7 +173,7 @@ const ForumDetail = () => {
           <h3 style={{ fontSize: '0.95rem', fontWeight: 700 }}>Your Answer</h3>
           <button className="btn btn-sm" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff', border: 'none' }}
             onClick={handleAiSuggest} disabled={loadingAi}>
-            {loadingAi ? 'Generating...' : '✨ AI Suggest'}
+            {loadingAi ? 'Writing...' : 'Draft with AI'}
           </button>
         </div>
         {aiSuggestion && (
@@ -184,14 +184,14 @@ const ForumDetail = () => {
         <form onSubmit={handleSubmitAnswer}>
           <textarea
             className="answer-textarea"
-            placeholder="Share your knowledge and help the community..."
+            placeholder="Share what you know..."
             value={answerBody}
             onChange={(e) => setAnswerBody(e.target.value)}
             rows={6}
             required
           />
           <div className="answer-submit-row">
-            <span className="answer-hint">Be specific. Include examples. Cite sources if possible.</span>
+            <span className="answer-hint">Be clear, give an example, and say how you know.</span>
             <button className="btn btn-primary" type="submit" disabled={submitting || !answerBody.trim()}>
               {submitting ? 'Posting...' : 'Post Answer'}
             </button>
