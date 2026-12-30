@@ -155,21 +155,44 @@ def health():
     })
 
 
+# /predict refuses history that would give a confident answer about the wrong period.
+# Over 2016-2026 on 24 stocks, 60 bars never spanned more than 95 days and bars were never
+# more than 5 days apart, so both limits leave room for long holidays.
+MAX_SPAN_DAYS = 120  # calendar days covered by the last 60 bars
+MAX_STALE_DAYS = 10  # calendar days from the last bar to the market date
+MIN_PRICE_CHANGES = 10  # days the close changed among the last 20 bars (normally 17 or more)
+
+
+def history_problem(bars: pd.DataFrame) -> str | None:
+    """Why these cleaned bars (at least 60, indexed by date) cannot be used, or None."""
+    last = bars.index[-1].date()
+    if (market_date() - last).days > MAX_STALE_DAYS:
+        return f"prices stop on {last}, more than {MAX_STALE_DAYS} days behind the market date"
+    if (last - bars.index[-MIN_BARS].date()).days > MAX_SPAN_DAYS:
+        return f"the last {MIN_BARS} trading days have large gaps (over {MAX_SPAN_DAYS} calendar days)"
+    if (bars["close"].tail(20).diff().iloc[1:] != 0).sum() < MIN_PRICE_CHANGES:
+        return "the price has barely moved in the last 20 trading days"
+    return None
+
+
 class Unavailable(RuntimeError):
     """The model or the database is missing."""
 
 
 def compute_signal(ticker: str) -> dict:
-    """Prediction from stored history. Used by /predict and /optimize. Never guesses."""
+    """Prediction from stored history. Never guesses."""
     if model is None:
         raise Unavailable("No model is loaded")
     if db_engine is None:
         raise Unavailable("No database: stored price history is not available")
 
     history = load_history(db_engine, ticker=ticker)
-    usable = len(prepare_ohlcv_history(history))
-    if usable < MIN_BARS:
-        raise ValueError(f"Not enough price history for {ticker}: {usable} usable days, need {MIN_BARS}")
+    bars = prepare_ohlcv_history(history)
+    if len(bars) < MIN_BARS:
+        raise ValueError(f"Not enough price history for {ticker}: {len(bars)} usable days, need {MIN_BARS}")
+    problem = history_problem(bars)
+    if problem:
+        raise ValueError(f"No prediction for {ticker}: {problem}")
 
     days = stock_features(history)
     latest = days.iloc[-1].copy()
@@ -232,24 +255,12 @@ def aligned_price_matrix(tickers: list, lookback_days: int = 730):
     return prices, available
 
 
-def ml_tilt_expected_returns(mu: pd.Series, signals: dict) -> pd.Series:
-    """Tilt historical expected returns using the model's up probabilities."""
-    strength = float(os.environ.get("OPTIMIZE_ML_TILT", "0.35"))
-    tilted = mu.copy()
-    for t in tilted.index:
-        sig = signals.get(t)
-        if not sig:
-            continue
-        bp = float(sig.get("buy_prob", 0.5))
-        factor = 1.0 + strength * (2.0 * (bp - 0.5))
-        tilted[t] = float(tilted[t]) * factor
-    return tilted
-
-
 @app.route("/predict", methods=["POST"])
 def predict():
-    data = request.json or {}
-    ticker = data.get("ticker", "RELIANCE.NS")
+    data = request.get_json(silent=True)
+    ticker = data.get("ticker") if isinstance(data, dict) else None
+    if not isinstance(ticker, str) or not ticker.strip():
+        return jsonify({"error": "ticker must be a non-empty string"}), 400
 
     try:
         return jsonify(compute_signal(ticker))
@@ -265,9 +276,8 @@ def predict():
 @app.route("/optimize", methods=["POST"])
 def optimize():
     """
-    ML + quant portfolio optimization:
+    Portfolio optimization from price history only (no prediction model):
     - Historical returns & Ledoit-Wolf covariance from Postgres OHLCV (~2y)
-    - Expected returns tilted by the direction model's up probability per holding
     - PyPortfolioOpt max-Sharpe (min-volatility fallback if numerically unstable)
     """
     data = request.json or {}
@@ -275,12 +285,6 @@ def optimize():
 
     if not holdings:
         return jsonify({"optimizedPortfolio": [], "mode": "no_holdings"})
-
-    if model is None:
-        return jsonify({
-            "error": "No model is loaded in ml-service. Rebuild the ml-service image.",
-            "optimizedPortfolio": [],
-        }), 503
 
     if not db_engine:
         return jsonify({
@@ -297,12 +301,7 @@ def optimize():
 
         prices, available = aligned_price_matrix(tickers, lookback_days=730)
 
-        signals = {}
-        for t in available:
-            signals[t] = compute_signal(t)
-
-        mu_hist = expected_returns.mean_historical_return(prices, frequency=252)
-        mu = ml_tilt_expected_returns(mu_hist, signals)
+        mu = expected_returns.mean_historical_return(prices, frequency=252)
         S = CovarianceShrinkage(prices, frequency=252).ledoit_wolf()
 
         risk_free = float(os.environ.get("RISK_FREE_RATE", "0.06"))
@@ -328,9 +327,7 @@ def optimize():
             diff = target - cur
             action = "BUY" if diff > 2 else ("SELL" if diff < -2 else "HOLD")
             short = t.replace(".NS", "").replace(".BO", "")
-            sig = signals.get(t, {})
-            bp = sig.get("buy_prob", 0.5)
-            ann_ret = float(mu_hist[t]) if t in mu_hist.index else 0.0
+            ann_ret = float(mu[t]) if t in mu.index else 0.0
             ann_vol = float(np.sqrt(S.loc[t, t])) if t in S.index else 0.0
 
             optimized.append({
@@ -340,18 +337,13 @@ def optimize():
                 "targetAlloc": round(target, 1),
                 "reason": (
                     f"{short}: {opt_method.replace('_', ' ')} target {target:.1f}% (now {cur:.1f}%). "
-                    f"Model call {sig.get('verdict', 'none')} ({bp * 100:.0f}% up). "
                     f"Hist ann. return {ann_ret * 100:.1f}%, vol {ann_vol * 100:.1f}% from {len(prices)} DB days."
                 ),
-                "mlVerdict": sig.get("verdict"),
-                "mlBuyProb": bp,
-                "mlConfidence": sig.get("confidence"),
             })
 
         return jsonify({
             "optimizedPortfolio": optimized,
-            "mode": "ml_max_sharpe",
-            "modelLoaded": True,
+            "mode": "max_sharpe",
             "optimization": {
                 "method": opt_method,
                 "historyDays": len(prices),

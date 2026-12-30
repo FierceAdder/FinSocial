@@ -6,7 +6,7 @@ Every feature on a given day uses only bars up to and including that day.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -56,7 +56,7 @@ SWING_COLUMNS = ["v5", "k5", "v20", "k20", "v60", "k60", "mv"]
 
 def market_date():
     """Newest price date anything here may read: 31 days before today in India."""
-    return (datetime.utcnow() + timedelta(hours=5, minutes=30) - timedelta(days=MARKET_LAG_DAYS)).date()
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30) - timedelta(days=MARKET_LAG_DAYS)).date()
 
 
 def normalize_database_url(url: str) -> str:
@@ -71,7 +71,7 @@ def load_history(engine, ticker: str | None = None, since=None, until=None) -> p
     """StockHistory rows (date, OHLCV, ticker), never newer than the market date."""
     until = min(until or market_date(), market_date())
     where, params = ["sh.date < :until"], {"until": until + timedelta(days=1)}
-    if ticker:
+    if ticker is not None:
         where.append("s.ticker = :ticker")
         params["ticker"] = ticker
     if since:
