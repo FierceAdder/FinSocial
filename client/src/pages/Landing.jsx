@@ -70,8 +70,10 @@ function Game({ isAuthenticated }) {
 
 // 100 calls as 100 squares: what always saying the most common answer gets, then what the model adds.
 function HundredCalls() {
-  const common = Math.round(MODEL_TEST.commonAnswerRight * 100);
-  const model = Math.round(MODEL_TEST.modelRight * 100);
+  // One square is one point, so the last square of each share is only partly filled.
+  const common = Number((MODEL_TEST.commonAnswerRight * 100).toFixed(1));
+  const model = Number((MODEL_TEST.modelRight * 100).toFixed(1));
+  const filled = (share, n) => `${Math.min(Math.max(share - n, 0), 1) * 100}%`;
   return (
     <figure className="lp-hundred">
       <div
@@ -80,14 +82,18 @@ function HundredCalls() {
         aria-label={`Out of 100 calls, always giving the most common answer is right about ${common}. Our model is right about ${model}.`}
       >
         {Array.from({ length: 100 }, (_, n) => (
-          <span key={n} style={{ '--n': n }} className={n < common ? 'is-common' : n < model ? 'is-model' : undefined} />
+          <span
+            key={n}
+            style={{ '--n': n, '--common': filled(common, n), '--model': filled(model, n) }}
+            className={n < model ? 'is-filled' : undefined}
+          />
         ))}
       </div>
       <figcaption>
         <p><span className="lp-key is-common" aria-hidden="true" />Always guessing the most common answer: right {pct(MODEL_TEST.commonAnswerRight)} of the time.</p>
-        <p><span className="lp-key is-model" aria-hidden="true" />Our computer model: right {pct(MODEL_TEST.modelRight)}. Those extra squares are all it adds.</p>
+        <p><span className="lp-key is-model" aria-hidden="true" />Our computer model: right {pct(MODEL_TEST.modelRight)}. The {(model - common).toFixed(1)} squares it adds are its whole advantage.</p>
         <p className="lp-note">
-          Tested on {MODEL_TEST.calls.toLocaleString('en-IN')} calls from {MODEL_TEST.firstYear} to {MODEL_TEST.lastYear}, on data the model had not seen.
+          Tested on {MODEL_TEST.calls.toLocaleString('en-IN')} predictions from {MODEL_TEST.firstYear} to {MODEL_TEST.lastYear}, on data the model had not seen.
         </p>
       </figcaption>
     </figure>
@@ -126,10 +132,11 @@ export default function Landing() {
         <section className="lp-hero lp-wrap" aria-labelledby="lp-title">
           <div className="lp-intro">
             <h1 id="lp-title">Guess what a real share did next.</h1>
-            <p>
+            <p className="lp-wide">
               The name and dates are hidden. Call it up, flat or down, and find out.
-              <span className="lp-more"> FinSocial is practice investing in Indian shares, with pretend money.</span>
+              FinSocial is practice investing in Indian shares, with pretend money.
             </p>
+            <p className="lp-phone">Practise investing in Indian shares with pretend money.</p>
             <Cta isAuthenticated={isAuthenticated} className="lp-hero-cta" />
           </div>
           <Game isAuthenticated={isAuthenticated} />
@@ -166,31 +173,22 @@ export default function Landing() {
         <section className="lp-section lp-wrap lp-split" aria-labelledby="lp-ask">
           <div>
             <h2 id="lp-ask">Ask the basic question</h2>
-            <p className="lp-lead">In the Beginner&rsquo;s Lounge, people answer, and so does FinBot, an automated helper.</p>
+            <p className="lp-lead">Ask anything in the Beginner&rsquo;s Lounge. If nobody has replied within 2&nbsp;minutes, FinBot, an automated helper, answers.</p>
             <p>You can also post your trades and reasons under a pseudonym, and join topic rooms called Tribes.</p>
           </div>
           <figure className="lp-chat">
             <figcaption>An example conversation, written by us</figcaption>
-            <div className="msg-row">
-              <div className="msg-av" aria-hidden="true">Q</div>
-              <div className="msg-body">
-                <div className="msg-meta"><span className="msg-sender">A beginner</span></div>
-                <div className="msg-bubble">I have never bought a share. What would I actually be buying?</div>
-              </div>
+            <div className="msg-row lp-ask">
+              <span className="msg-sender">A beginner</span>
+              <p className="msg-bubble">I have never bought a share. What would I actually be buying?</p>
             </div>
             <div className="msg-row msg-bot">
-              <div className="msg-av" aria-hidden="true">F</div>
-              <div className="msg-body">
-                <div className="msg-meta"><span className="msg-sender">FinBot, automated helper</span></div>
-                <div className="msg-bubble">A small piece of a company. Its price is what people will pay for that piece today. It can go up or down, and you can lose money.</div>
-              </div>
+              <span className="msg-sender">FinBot, automated helper, after 2 minutes with no reply</span>
+              <p className="msg-bubble">A small piece of a company. Its price is what people will pay for that piece today. It can go up or down, and you can lose money.</p>
             </div>
             <div className="msg-row">
-              <div className="msg-av" aria-hidden="true">M</div>
-              <div className="msg-body">
-                <div className="msg-meta"><span className="msg-sender">Another member</span></div>
-                <div className="msg-bubble">Try a few trades with the pretend money first. That is what it is there for.</div>
-              </div>
+              <span className="msg-sender">Another member</span>
+              <p className="msg-bubble">Try a few trades with the pretend money first. That is what it is there for.</p>
             </div>
           </figure>
         </section>
@@ -204,7 +202,7 @@ export default function Landing() {
           <ol className="lp-ruler">
             <li><strong>Calls 1 to 19</strong>No percentage yet. A few lucky guesses prove nothing.</li>
             <li><strong>From call 20</strong>Your score appears, always beside what the most common answer would have scored.</li>
-            <li><strong>From call 100</strong>Beat that baseline and you can earn a Mentor badge.</li>
+            <li><strong>From call 100</strong>Beat it by more than luck could explain and you can earn a Mentor badge.</li>
           </ol>
         </section>
 
