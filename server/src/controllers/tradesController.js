@@ -3,7 +3,7 @@ const logger = require('../utils/logger');
 const { notificationQueue } = require('../jobs/index');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
 const { applyTrade, TradeRefused } = require('../services/tradeService');
-const { marketDate, dayString, isStale } = require('../utils/marketClock');
+const { marketDate, dayString, isStale, isBarDate } = require('../utils/marketClock');
 
 const MAX_QUANTITY = 1000000;
 const MAX_REASON_LENGTH = 280;
@@ -35,7 +35,9 @@ exports.executeTrade = async (req, res) => {
 
     const stock = await prisma.stock.findUnique({ where: { id: stockId } });
     if (!stock) return res.status(404).json({ error: 'Stock not found' });
-    if (!Number.isFinite(stock.price) || stock.price <= 0) {
+    // The price must be a stored close: a bar date, not the wall-clock time of a live quote.
+    const priced = stock.lastUpdated && isBarDate(stock.lastUpdated) && stock.lastUpdated <= marketDate();
+    if (!priced || !Number.isFinite(stock.price) || stock.price <= 0) {
       return res.status(400).json({ error: 'This stock has no valid price right now' });
     }
     // lastUpdated is the date of the last stored bar. Holders can still sell at that price.
@@ -91,7 +93,7 @@ exports.executeTrade = async (req, res) => {
     }
 
     logger.info('Trade executed', { userId, stockId, side, quantity });
-    res.json({ ...result, marketDate: dayString(marketDate()) });
+    res.json({ ...result, marketDate: dayString(stock.lastUpdated) });
   } catch (error) {
     if (error instanceof TradeRefused) {
       return res.status(400).json({ error: error.message });

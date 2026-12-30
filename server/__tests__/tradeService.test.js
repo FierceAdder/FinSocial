@@ -21,7 +21,8 @@ const { executeTrade } = require('../src/controllers/tradesController');
 
 const prisma = new PrismaClient();
 const queue = new Queue();
-const stock = { id: 's1', price: 100, displayTicker: 'ABC', name: 'Abc' };
+const { marketDate, dayString } = require('../src/utils/marketClock');
+const stock = { id: 's1', price: 100, displayTicker: 'ABC', name: 'Abc', lastUpdated: marketDate() };
 
 function fakeTx({ count = 1, holding = null, balance = 500 } = {}) {
   return {
@@ -112,12 +113,26 @@ describe('executeTrade', () => {
   });
 
   it('refuses to BUY, but not SELL, when the last bar is over 10 days before the market date', async () => {
-    prisma.stock.findUnique.mockResolvedValue({ ...stock, lastUpdated: new Date('2020-01-01') });
+    prisma.stock.findUnique.mockResolvedValue({ ...stock, lastUpdated: new Date('2020-01-01T00:00:00Z') });
     const bought = await run();
     expect(bought.status).toHaveBeenCalledWith(400);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     await run({ side: 'SELL' });
     expect(prisma.$transaction).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a wall-clock time, as a live quote left it', new Date(marketDate().getTime() + 3600000)],
+    ['today', new Date()],
+    ['a bar date after the market date', new Date(marketDate().getTime() + 86400000)],
+    ['nothing', null],
+  ])('refuses to trade a stock whose lastUpdated is %s', async (_label, lastUpdated) => {
+    prisma.stock.findUnique.mockResolvedValue({ ...stock, lastUpdated });
+    for (const side of ['BUY', 'SELL']) {
+      const res = await run({ side });
+      expect(res.status).toHaveBeenCalledWith(400);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('returns an expected refusal as 400 with its text', async () => {
@@ -142,7 +157,7 @@ describe('executeTrade', () => {
     await new Promise(setImmediate);
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-      newBalance: 500, marketDate: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+      newBalance: 500, marketDate: dayString(stock.lastUpdated),
     }));
     expect(prisma.notification.create).toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(2);

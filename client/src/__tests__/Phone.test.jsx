@@ -91,6 +91,19 @@ describe('Portfolio', () => {
   });
 });
 
+describe('Portfolio holding with no price', () => {
+  it('says so, and why it cannot be sold, without inventing a price', async () => {
+    api.get.mockResolvedValue({ data: {
+      balance: 0, totalPnl: 0, totalInvested: 200,
+      holdings: [{ ticker: 'X.NS', displayTicker: 'X', qty: 2, avg: 100, ltp: null, pnl: null, pnlPct: null, currentValue: 200 }],
+    } });
+    render(<MemoryRouter><Portfolio /></MemoryRouter>);
+    expect(await screen.findAllByText('No price yet')).toHaveLength(3);
+    expect(screen.getByText(/cannot be sold until one arrives/)).toBeTruthy();
+    expect(screen.queryByText('₹100.00', { selector: 'td:nth-child(5)' })).toBeNull();
+  });
+});
+
 describe('Tribe', () => {
   const rooms = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];
   const failAfterSend = async (switchRoom) => {

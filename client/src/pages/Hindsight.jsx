@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import apiClient from '../api/client';
 import useStore from '../store';
 import {
@@ -38,11 +38,17 @@ const Hindsight = () => {
 
   const marketDate = useMarketDate();
   const marketDay = marketDate && formatMarketDate(marketDate);
+  // The date of the stock's last bar: earlier than the market date if it stopped trading.
+  const [priceDate, setPriceDate] = useState(null);
+  const priceDay = priceDate && formatMarketDate(priceDate);
+  const scenario = useRef(0);
   const shiftDays = (days) => marketDate
     && new Date(Date.parse(marketDate) + days * 86400000).toISOString().slice(0, 10);
 
   // A new stock or date makes the old prices and result wrong, so they are cleared.
   const clearScenario = () => {
+    scenario.current += 1; // a history request still in flight is now for the wrong choice
+    setPriceDate(null);
     setHistory([]);
     setTradeDate(null);
     setTradePrice(null);
@@ -75,9 +81,11 @@ const Hindsight = () => {
     setTradePrice(selectedEntry?.close || filtered[filtered.length - 1]?.close);
     const latest = tickerList.find((t) => t.ticker === selectedTicker);
     setCurrentPrice(latest?.currentPrice || price);
+    setPriceDate(hist.at(-1)?.date.slice(0, 10) ?? null);
   }, [selectedDate, selectedTicker]);
 
   const loadHistory = async () => {
+    const asked = scenario.current;
     setResult(null);
     const cached = getHindsightHistoryCache(selectedTicker);
     const silent = cached?.history?.length && isHindsightHistoryFresh(selectedTicker, user?.id);
@@ -93,7 +101,7 @@ const Hindsight = () => {
       const hist = r.data.history || [];
       setHindsightHistoryCache(selectedTicker, { history: hist, price: r.data.price });
       setCachedChartForTicker(selectedTicker, { base: hist });
-      applyHistoryToState(hist, r.data.price, tickers);
+      if (scenario.current === asked) applyHistoryToState(hist, r.data.price, tickers);
     } catch {
       alert('Failed to load history for this stock');
     } finally {
@@ -102,13 +110,13 @@ const Hindsight = () => {
   };
 
   const calculateResult = () => {
-    if (!marketDate || !tradePrice || !currentPrice || !(tradeQty > 0)) return;
+    if (!priceDate || !tradePrice || !currentPrice || !(tradeQty > 0)) return;
     const invested = tradePrice * tradeQty;
     if (invested === 0) return;
     const currentVal = currentPrice * tradeQty;
     const pnl = tradeSide === 'BUY' ? currentVal - invested : invested - currentVal;
     const pnlPct = ((pnl / invested) * 100).toFixed(2);
-    const daysBetween = Math.max(1, Math.round((Date.parse(marketDate) - Date.parse(selectedDate)) / 86400000));
+    const daysBetween = Math.max(1, Math.round((Date.parse(priceDate) - Date.parse(selectedDate)) / 86400000));
 
     // Annualising a short period turns small moves into absurd numbers, so only do it past a year.
     const annualized = daysBetween > 365
@@ -184,7 +192,7 @@ const Hindsight = () => {
             <div className="card-title">Place historical trade</div>
             <div style={{ marginBottom: '12px', padding: '12px', background: 'var(--blue-bg)', borderRadius: 'var(--radius)', fontSize: '0.85rem' }}>
               <div><strong>Price on {selectedDate}:</strong> <span className="mono">₹{tradePrice?.toFixed(2)}</span></div>
-              <div><strong>Price on {marketDay}:</strong> <span className="mono">₹{currentPrice?.toFixed(2)}</span></div>
+              <div><strong>Price on {priceDay}:</strong> <span className="mono">₹{currentPrice?.toFixed(2)}</span></div>
             </div>
             <div className="trade-tabs" style={{ marginBottom: '12px' }}>
               <button
@@ -228,7 +236,7 @@ const Hindsight = () => {
               <div className="result-val mono">₹{result.invested}</div>
             </div>
             <div className="result-item">
-              <div className="result-label">Value on {marketDay}</div>
+              <div className="result-label">Value on {priceDay}</div>
               <div className="result-val mono">₹{result.currentVal}</div>
             </div>
             <div className="result-item">

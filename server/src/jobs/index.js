@@ -16,9 +16,8 @@ const setupJobs = async () => {
   }
   const daily = (cron) => ({ repeat: { cron, tz: 'Asia/Kolkata' } });
 
-  // Price bars: at startup and once a day. The job id stops two instances queueing the startup run twice.
-  // The signal refresh is queued by the worker after a successful sync.
-  feedQueue.add({ type: 'sync_market' }, { jobId: 'market-sync', removeOnComplete: true, removeOnFail: true });
+  // Price bars once a day. The run at startup is called by server.js, so it does not need Redis.
+  // The signal refresh is queued after a successful sync.
   feedQueue.add({ type: 'sync_market' }, daily('0 1 * * *'));
 
   // Refresh leaderboard every 1 hour

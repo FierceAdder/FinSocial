@@ -65,10 +65,11 @@ const Portfolio = () => {
   const handleAiOverview = useCallback((h) => {
     const name = h.name || h.displayTicker || h.ticker;
     const pnlSign = h.pnl >= 0 ? '+' : '';
+    const hasPrice = h.ltp != null;
     const prompt = [
       `Give a concise overview of ${name} (${h.ticker}) for an Indian equity investor.`,
-      `I hold ${h.qty} shares at avg cost ₹${h.avg?.toFixed(2)}, last close ₹${h.ltp?.toFixed(2)}, sector ${h.sector || 'Unknown'}.`,
-      `Current P&L: ${pnlSign}₹${h.pnl?.toFixed(2)} (${pnlSign}${h.pnlPct?.toFixed(2)}%).`,
+      `I hold ${h.qty} shares at avg cost ₹${h.avg?.toFixed(2)}, ${hasPrice ? `last close ₹${h.ltp.toFixed(2)}` : 'no price yet'}, sector ${h.sector || 'Unknown'}.`,
+      hasPrice ? `Current P&L: ${pnlSign}₹${h.pnl.toFixed(2)} (${pnlSign}${h.pnlPct.toFixed(2)}%).` : '',
       'Cover business context, recent price action, key risks, and whether the holding size seems reasonable.',
     ].join(' ');
     askFinBot(prompt);
@@ -197,19 +198,36 @@ const Portfolio = () => {
                       <td><span className="badge badge-gray">{h.sector}</span></td>
                       <td>{h.qty}</td>
                       <td className="mono">₹{h.avg?.toFixed(2)}</td>
-                      <td className="mono">₹{h.ltp?.toFixed(2)}</td>
-                      <td className="mono">₹{h.currentValue?.toFixed(2)}</td>
-                      <td className={`mono ${h.pnl >= 0 ? 'positive' : 'negative'}`}>
-                        {h.pnl >= 0 ? '+' : ''}₹{h.pnl?.toFixed(2)}
-                      </td>
-                      <td className={`mono ${h.pnlPct >= 0 ? 'positive' : 'negative'}`}>
-                        {h.pnlPct >= 0 ? '+' : ''}{h.pnlPct?.toFixed(2)}%
-                      </td>
+                      {h.ltp == null ? (
+                        <>
+                          <td>No price yet</td>
+                          <td className="mono">₹{h.currentValue?.toFixed(2)} at cost</td>
+                          <td>No price yet</td>
+                          <td>No price yet</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="mono">₹{h.ltp.toFixed(2)}</td>
+                          <td className="mono">₹{h.currentValue?.toFixed(2)}</td>
+                          <td className={`mono ${h.pnl >= 0 ? 'positive' : 'negative'}`}>
+                            {h.pnl >= 0 ? '+' : ''}₹{h.pnl?.toFixed(2)}
+                          </td>
+                          <td className={`mono ${h.pnlPct >= 0 ? 'positive' : 'negative'}`}>
+                            {h.pnlPct >= 0 ? '+' : ''}{h.pnlPct?.toFixed(2)}%
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {holdings.some((h) => h.ltp == null) && (
+            <p style={{ padding: '12px 0 0', fontSize: '0.82rem', color: 'var(--text2)' }}>
+              No price yet: we have no closing price for this stock, so it cannot be sold until one arrives.
+              It is counted at what you paid.
+            </p>
           )}
         </div>
       </div>

@@ -108,13 +108,7 @@ const startWorkers = () => {
     }
 
     if (jobType === 'sync_market') {
-      const result = await syncMarket();
-      if (result.priced) {
-        // One signal refresh per market date; a failed one is removed, so the next sync retries it.
-        signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })
-          .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
-      }
-      return result;
+      return syncAndQueueSignals();
     }
 
     if (jobType !== 'fetch_news') {
@@ -180,10 +174,21 @@ const startWorkers = () => {
   });
 };
 
+/** Sync the market, then refresh signals. The sync itself does not wait for Redis. */
+async function syncAndQueueSignals() {
+  const result = await syncMarket();
+  if (result.priced) {
+    // One signal refresh per market date; a failed one is removed, so the next sync retries it.
+    signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })
+      .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
+  }
+  return result;
+}
+
 async function processDailyPick() {
   logger.info('[Worker] Generating daily AI stock pick...');
   try {
-    const stocks = await prisma.stock.findMany({ select: { id: true, ticker: true, displayTicker: true } });
+    const stocks = await prisma.stock.findMany({ where: { price: { gt: 0 } }, select: { id: true, ticker: true, displayTicker: true } });
     if (stocks.length === 0) return { success: false, reason: 'no stocks' };
 
     let bestSignal = null;
@@ -238,4 +243,4 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-module.exports = { startWorkers };
+module.exports = { startWorkers, syncAndQueueSignals };

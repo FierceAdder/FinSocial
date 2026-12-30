@@ -27,11 +27,13 @@ exports.getPortfolio = async (req, res) => {
     const enriched = holdings
       .filter((h) => h.stock)
       .map((h) => {
+        // With no price the holding counts at cost in the totals, and shows no price or profit.
         const price = holdingPrice(h);
-        const pnl = (price - h.averageCost) * h.totalQuantity;
-        const pnlPct = h.averageCost > 0
+        const hasPrice = h.stock.price > 0;
+        const pnl = hasPrice ? (price - h.averageCost) * h.totalQuantity : null;
+        const pnlPct = hasPrice && h.averageCost > 0
           ? ((price - h.averageCost) / h.averageCost) * 100
-          : 0;
+          : hasPrice ? 0 : null;
         return {
           id: h.id,
           ticker: h.stock.ticker,
@@ -40,7 +42,7 @@ exports.getPortfolio = async (req, res) => {
           sector: h.stock.sector,
           qty: h.totalQuantity,
           avg: h.averageCost,
-          ltp: price,
+          ltp: hasPrice ? price : null,
           currentValue: h.totalQuantity * price,
           pnl,
           pnlPct,
@@ -49,7 +51,7 @@ exports.getPortfolio = async (req, res) => {
       });
 
     const totalValue = enriched.reduce((sum, h) => sum + h.currentValue, 0);
-    const totalPnl = enriched.reduce((sum, h) => sum + h.pnl, 0);
+    const totalPnl = enriched.reduce((sum, h) => sum + (h.pnl ?? 0), 0);
 
     res.json({
       balance: user.virtualBalance,

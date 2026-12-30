@@ -2,26 +2,24 @@ const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
-const { DAY_MS, marketDayEnd } = require('../utils/marketClock');
+const { newsWindow } = require('../utils/marketClock');
 const { mlBaseUrl, genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 const GEN_AI_URL = genAiBaseUrl();
-
-const WINDOW_DAYS = 7;
 
 /**
  * News for the week up to the market date only. /top-headlines takes no dates, so it is not used.
  * NewsAPI's free plan reaches back about a month, so it may refuse this window: then there is no news.
  */
 async function fetchFromNewsApi(apiKey) {
-  const to = marketDayEnd();
+  const { from, to } = newsWindow();
   try {
     const { data } = await axios.get('https://newsapi.org/v2/everything', {
       params: {
         q: 'India stock market OR NSE OR BSE OR Nifty',
         language: 'en',
         sortBy: 'publishedAt',
-        from: new Date(to.getTime() - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 19),
+        from: from.toISOString().slice(0, 19),
         to: to.toISOString().slice(0, 19),
         pageSize: 15,
       },

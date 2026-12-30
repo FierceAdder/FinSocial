@@ -16,7 +16,7 @@ function sleep(ms) {
  * Used by the Bull signal worker.
  */
 async function refreshAllSignals() {
-  const stocks = await prisma.stock.findMany({ select: { id: true, ticker: true } });
+  const stocks = await prisma.stock.findMany({ where: { price: { gt: 0 } }, select: { id: true, ticker: true } });
   let updated = 0;
   let failed = 0;
 
