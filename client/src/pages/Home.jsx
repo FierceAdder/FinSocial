@@ -13,6 +13,7 @@ import Leaderboard from '../components/Leaderboard';
 import PageState from '../components/PageState';
 import FirstSteps from '../components/FirstSteps';
 import SignalSummary from '../components/SignalSummary';
+import Term from '../components/Term';
 import { APP_BASE } from '../constants/routes';
 import { DASHBOARD_EXCLUDED_TICKERS } from '../constants/dashboard';
 import { historyToChartData } from '../utils/chartHistory';
@@ -416,16 +417,16 @@ const Home = () => {
       <div className="home-stats">
         <div className="card stat-card">
           <div className="stat-val mono">₹{(balance / 100000).toFixed(2)}L</div>
-          <div className="stat-label">Virtual Balance</div>
+          <div className="stat-label">Practice cash (L = <Term id="lakh">lakh</Term>)</div>
         </div>
         <div className="card stat-card">
           <div className={`stat-val mono ${totalPnl >= 0 ? 'positive' : 'negative'}`}>
             {totalPnl >= 0 ? '+' : ''}₹{totalPnl.toFixed(0)}
           </div>
-          <div className="stat-label">Total P&L</div>
+          <div className="stat-label">Total <Term id="pnl">P&L</Term></div>
         </div>
         <div className="card stat-card">
-          <div className="stat-val mono">{topStock?.price ? `₹${topStock.price.toFixed(0)}` : '—'}</div>
+          <div className="stat-val mono">{topStock?.price ? `₹${topStock.price.toFixed(0)}` : '-'}</div>
           <div className="stat-label">Top Stock</div>
           {topStock && (
             <div style={{ fontSize: '0.72rem', color: 'var(--text3)', marginTop: '4px' }}>
@@ -436,9 +437,9 @@ const Home = () => {
           )}
         </div>
         <div className="card stat-card">
-          <div className="stat-val mono">{signalStats?.total ? signalStats.wild : '—'}</div>
+          <div className="stat-val mono">{signalStats?.total ? signalStats.wild : '-'}</div>
           <div className="stat-label">
-            Signal: bigger moves than usual
+            <Term id="expected-swing">Signal</Term>: bigger moves than usual
             {signalStats != null && (
               <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 400, marginTop: '2px' }}>
                 {signalStats.total ? `of ${signalStats.total} shares with a signal` : 'No signal yet'}
@@ -538,6 +539,7 @@ const Home = () => {
                 {signals.length > 0
                   ? 'Largest expected moves over 5 trading days'
                   : 'How big a move to expect from each share'}
+                . The % in each guess is the model&apos;s <Term id="confidence">confidence</Term>.
               </p>
             </div>
           </div>
@@ -589,7 +591,8 @@ const Home = () => {
       </button>
 
       <section id="dashboardNews" className="dashboard-section card">
-        <h2 className="dashboard-section-title" style={{ marginBottom: '12px' }}>📰 Market News</h2>
+        <h2 className="dashboard-section-title" style={{ marginBottom: '12px' }}>Market News</h2>
+        <p className="dashboard-section-desc">The tag on each headline is its <Term id="sentiment">sentiment</Term>.</p>
         <NewsFeed
           articles={newsArticles}
           loading={newsLoading}

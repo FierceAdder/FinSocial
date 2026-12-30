@@ -91,14 +91,11 @@ exports.optimizePortfolio = async (req, res) => {
       { timeout: 120000 },
     );
 
-    if (mlResponse.status >= 400) {
-      return res.status(mlResponse.status).json(mlResponse.data);
-    }
     res.json(mlResponse.data);
   } catch (error) {
-    const status = error.response?.status || 500;
-    const payload = error.response?.data || { error: 'We could not work out a mix right now.' };
-    logger.error('optimizePortfolio error', { error: error.message, status, payload });
-    res.status(status).json(payload);
+    const { status, data } = error.response || {};
+    logger.error('optimizePortfolio error', { error: error.message, status, payload: data });
+    if (status === 422) return res.status(422).json(data);
+    res.status(500).json({ error: 'We could not work out a mix right now.' });
   }
 };

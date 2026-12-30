@@ -95,7 +95,8 @@ function Community({ calls, onBack, busy, error }) {
   return (
     <>
       <p className="calls-note">
-        A call is right if the price moves more than 1.5% in the called direction after 5 trading days (days the market is open).
+        A <Term id="buy-signal">BUY</Term> call says the price will rise. A <Term id="sell-signal">SELL</Term> call says it will fall.
+        A call is right if the price moves more than 1.5% that way after 5 trading days (days the market is open).
         These calls do not count towards mentor status, because past prices can be looked up.
         A person&apos;s record of right calls can be raised the same way. This is practice, not investment advice.
       </p>
@@ -138,8 +139,9 @@ function Model({ stocks }) {
   return (
     <>
       <p className="calls-note">
-        These are a computer model&apos;s figures, not people&apos;s calls. It does not say buy or sell. Its{' '}
-        <Term id="confidence">confidence</Term> is in a direction guess that is weak. This is practice, not investment advice.
+        These are a computer model&apos;s figures, not people&apos;s calls. It does not say buy, sell or <Term id="hold">hold</Term>.
+        It shows an <Term id="expected-swing">expected swing</Term>. Its <Term id="confidence">confidence</Term> is in a direction
+        guess that is weak. This is practice, not investment advice.
       </p>
       <div className="model-list">
         {[...data].sort((a, b) => swing(b) - swing(a)).map((s) => (

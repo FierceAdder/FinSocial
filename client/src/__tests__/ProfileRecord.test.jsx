@@ -30,6 +30,6 @@ describe('Profile Blind Replay record', () => {
     expect(await screen.findByText('50%')).toBeTruthy();
     expect(screen.getByText('20 of 40 calls')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
-    expect(screen.getByText('Practice Return')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Practice trading' })).toBeTruthy();
   });
 });

@@ -1,4 +1,3 @@
-import Term from './Term';
 import { formatMarketDate } from '../hooks/useMarketDate';
 
 const DirectionBadge = ({ direction }) => (
@@ -51,7 +50,7 @@ export default function CallCard({ call, onBack, busy }) {
 export function Tally({ buy, sell }) {
   return (
     <>
-      {buy} <Term id="buy-signal">BUY</Term>, {sell} <Term id="sell-signal">SELL</Term> ({buy + sell}{' '}
+      {buy} BUY, {sell} SELL ({buy + sell}{' '}
       {buy + sell === 1 ? 'person' : 'people'})
     </>
   );
