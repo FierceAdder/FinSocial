@@ -31,6 +31,7 @@
 .replay-call[aria-pressed=true] span{color:#fff}
 .replay-call[aria-disabled=true]{cursor:progress;transform:none}
 .replay-call[aria-disabled=true]:not([aria-pressed=true]){opacity:.5}
+.replay-calls.is-locked .replay-call{cursor:default}
 @media(hover:hover) and (pointer:fine){.replay-call:not([aria-pressed=true]):not([aria-disabled=true]):hover{background:var(--bg3)}}
 .replay-call:focus-visible,.replay-reason textarea:focus-visible,.replay-next:focus-visible,.replay-error .btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .replay-error .btn[aria-disabled=true]{opacity:.5;cursor:progress}

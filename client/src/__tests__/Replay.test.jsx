@@ -168,6 +168,25 @@ describe('ReplayRound', () => {
     expect(screen.queryByText(/dates hidden/)).toBeNull();
   });
 
+  it('ignores a double tap on "Next chart" just after the reveal, but not the keyboard', () => {
+    vi.useFakeTimers();
+    const onNext = vi.fn();
+    const { onCall, rerender } = setup();
+    rerender(<ReplayRound round={round} onCall={onCall} reveal={reveal} onNext={onNext} />);
+    const next = screen.getByRole('button', { name: 'Next chart' });
+    fireEvent.click(next, { detail: 1 });
+    vi.advanceTimersByTime(450);
+    fireEvent.click(next, { detail: 1 });
+    expect(onNext).not.toHaveBeenCalled();
+    fireEvent.click(next, { detail: 0 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(100);
+    fireEvent.click(next, { detail: 2 });
+    fireEvent.click(next, { detail: 1 });
+    expect(onNext).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
   it('turns the 1, 2, 3 shortcuts and their hint off', () => {
     const { onCall } = setup({ shortcuts: false });
     press('1');
