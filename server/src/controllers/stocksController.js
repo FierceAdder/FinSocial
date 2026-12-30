@@ -2,6 +2,22 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { fetchHistoryForRange } = require('../utils/stockHistoryRange');
 
+const SPARK_DAYS = 45; // calendar days, about a month of market days
+
+/** The last month of closes for each share, oldest first. */
+async function recentCloses(stockIds) {
+  const newest = await prisma.stockHistory.findFirst({ where: { stockId: { in: stockIds } }, orderBy: { date: 'desc' }, select: { date: true } });
+  if (!newest) return {};
+  const rows = await prisma.stockHistory.findMany({
+    where: { stockId: { in: stockIds }, date: { gte: new Date(newest.date.getTime() - SPARK_DAYS * 86400000) } },
+    orderBy: { date: 'asc' },
+    select: { stockId: true, close: true },
+  });
+  const closes = {};
+  for (const r of rows) (closes[r.stockId] ??= []).push(r.close);
+  return closes;
+}
+
 exports.getAllStocks = async (req, res) => {
   try {
     const stocks = await prisma.stock.findMany({
@@ -17,8 +33,10 @@ exports.getAllStocks = async (req, res) => {
       }
     });
 
+    const closes = await recentCloses(stocks.map((s) => s.id));
     const result = stocks.map((s) => ({
       ...s,
+      spark: closes[s.id] ?? [],
       latestSignal: s.signals[0] || null,
       signals: undefined,
     }));

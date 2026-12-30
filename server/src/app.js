@@ -44,7 +44,8 @@ app.get('/metrics', async (req, res, next) => {
 // Rate limiting — segmented by sensitivity
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many auth attempts' } });
 const tradeLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, message: { error: 'Trade rate limit exceeded' } });
-const readLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300, validate: { xForwardedForHeader: false } });
+// One page makes about ten reads and a school or office shares one address, so this only stops floods.
+const readLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 2000, validate: { xForwardedForHeader: false } });
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);

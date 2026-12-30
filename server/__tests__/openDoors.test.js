@@ -2,7 +2,8 @@ process.env.JWT_SECRET = 'test_secret_for_ci_only_not_production';
 
 jest.mock('@prisma/client', () => {
   const client = {
-    stock: { findUnique: jest.fn(), create: jest.fn() },
+    stock: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn() },
+    stockHistory: { findFirst: jest.fn(), findMany: jest.fn() },
     forumQuestion: { findUnique: jest.fn() },
     user: { findUnique: jest.fn() },
     portfolioHolding: { findMany: jest.fn() },
@@ -33,6 +34,15 @@ it('an unknown ticker is 404 and never creates a stock', async () => {
   const res = await request(app).get('/api/stocks/AAPL');
   expect(res.status).toBe(404);
   expect(prisma.stock.create).not.toHaveBeenCalled();
+});
+
+it('the stock list carries each share\'s own recent closes, and an empty list for one with no history', async () => {
+  prisma.stock.findMany.mockResolvedValue([{ id: 'a', signals: [] }, { id: 'b', signals: [] }]);
+  prisma.stockHistory.findFirst.mockResolvedValue({ date: new Date('2026-11-27') });
+  prisma.stockHistory.findMany.mockResolvedValue([{ stockId: 'a', close: 1 }, { stockId: 'a', close: 2 }]);
+  const res = await request(app).get('/api/stocks');
+  expect(res.body.map((s) => s.spark)).toEqual([[1, 2], []]);
+  expect(prisma.stockHistory.findMany.mock.calls[0][0].where.date.gte).toEqual(new Date('2026-10-13'));
 });
 
 it('GET /api/market needs no sign-in', async () => {
