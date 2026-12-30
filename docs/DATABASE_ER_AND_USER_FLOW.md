@@ -23,6 +23,7 @@ erDiagram
     string notificationToken
     datetime lastSeenAt
     datetime createdAt
+    datetime firstStepsDismissedAt
     string pendingRoundId FK
   }
 
@@ -289,6 +290,27 @@ erDiagram
     string modelVersion
   }
 
+  CommunityCall {
+    string id PK
+    string userId FK
+    string stockId FK
+    string direction
+    string reason
+    datetime barDate
+    float entryPrice
+    string status
+    float returnPct
+    boolean correct
+    datetime createdAt
+  }
+
+  CallBacking {
+    string id PK
+    string callId FK
+    string userId FK
+    datetime createdAt
+  }
+
   ReplayRound |o--o{ User : "pendingRoundId"
   Stock ||--o{ StockHistory : "stockId"
   User ||--o{ Trade : "userId"
@@ -320,9 +342,13 @@ erDiagram
   ReplayRound ||--o{ RoundCall : "roundId"
   User ||--o{ RoundCall : "userId"
   Stock ||--o{ OosPrediction : "stockId"
+  User ||--o{ CommunityCall : "userId"
+  Stock ||--o{ CommunityCall : "stockId"
+  CommunityCall ||--o{ CallBacking : "callId"
+  User ||--o{ CallBacking : "userId"
 ```
 
-<!-- TODO(controller): add the community calls, first steps, and feed reactions, comments and follows tables here, in the diagram and the notes. -->
+<!-- TODO(controller): add the feed reactions, comments and follows tables here, in the diagram and the notes. -->
 
 ## Notes
 
@@ -337,6 +363,8 @@ erDiagram
 - `ReplayRound`: stockId, cutDate
 - `RoundCall`: roundId, userId
 - `OosPrediction`: stockId, date, modelVersion
+- `CallBacking`: callId, userId
+- `CommunityCall`: userId, stockId, only while `status` is `open` (a partial index in the migration SQL, not in `schema.prisma`)
 
 **No foreign key, checked in code or not at all:**
 
@@ -352,14 +380,18 @@ erDiagram
 - `Signal` belongs to a stock, not a user. `source` is `model` or `no_signal`.
 - `OosPrediction` holds what the model said about past dates it was not trained on. `ml-service/walk_forward.py --write` fills it.
 - `LeaderboardSnapshot` holds Blind Replay standings. `returnsPct`, `tradeCount`, `winRate` and `portfolioValue` are old columns, kept but no longer written.
+- `CommunityCall` is a person's BUY or SELL call, starting from the newest stored close. `status` is `open`, `scored` or `void`. It is scored after 5 trading days: right if the price moved more than 1.5% that way. `CallBacking` is one person backing one open call.
+- `User.firstStepsDismissedAt` is set when the person hides the first steps card. Which steps are done is read from rounds, questions, Lounge messages and trades.
 - `User.isVerified` is the Mentor badge, set from the Blind Replay record.
 - Prisma also keeps its own `_prisma_migrations` table.
 
 ## User flow
 
 1. **Try it.** A visitor plays a practice round on the landing page, without an account, then signs up or signs in and lands on `/app`.
-2. **Play Blind Replay** (`/app/replay`). See a real share with its name and dates hidden, call up, flat or down for the next 5 trading days, and give a reason if you like. The reveal shows the name, the outcome, the crowd's calls and the model's call (`ReplayRound`, `RoundCall`, `OosPrediction`).
-3. **Look up shares.** Stocks show prices 31 days behind, a signal about the likely size of moves with a weak direction estimate, sentiment votes, a watchlist and price alerts.
-4. **Trade with virtual money.** A buy or sell writes a `Trade`, updates `PortfolioHolding` and the balance, and can add a feed event and a notification.
-5. **Learn with others.** Tribe rooms have chat, polls, shared Blind Replay rounds and FinBot. The forum has questions, answers and votes. Profiles can be followed.
-6. **Measure progress.** The portfolio page, Hindsight (what a past trade would have done, from `StockHistory`) and the leaderboard. A player is ranked from 20 calls. The Mentor badge needs 100 calls and a result clearly better than always giving the most common answer.
+2. **First steps.** Home shows three steps to a new player: play a round, ask a question, place a practice trade. The card goes when all are done or when hidden.
+3. **Play Blind Replay** (`/app/replay`). See a real share with its name and dates hidden, call up, flat or down for the next 5 trading days, and give a reason if you like. The reveal shows the name, the outcome, the crowd's calls and the model's call (`ReplayRound`, `RoundCall`, `OosPrediction`).
+4. **Look up shares.** Stocks show prices 31 days behind, what people here call, sentiment votes, a watchlist and price alerts.
+5. **Trade with virtual money.** A popup on the stock shows cash, shares owned and the total before you confirm. A buy or sell writes a `Trade`, updates `PortfolioHolding` and the balance, and can add a feed event and a notification.
+6. **Signals** (`/app/signals`). Post a BUY or SELL call with a reason, back other people's calls, and see results after 5 trading days. A second tab shows the model's signal: the likely size of moves, with a weak direction estimate.
+7. **Learn with others.** Tribe rooms have chat, polls, shared Blind Replay rounds and FinBot. The forum has questions, answers and votes. Profiles can be followed.
+8. **Measure progress.** The portfolio page, Hindsight (what a past trade would have done, from `StockHistory`) and the leaderboard. A player is ranked from 20 calls. The Mentor badge needs 100 calls and a result clearly better than always giving the most common answer.

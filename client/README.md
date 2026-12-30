@@ -24,6 +24,7 @@ npm run build
 | `/app` | Home |
 | `/app/replay` | Blind Replay |
 | `/app/stocks` | Stock list and detail (`?ticker=RELIANCE.NS`) |
+| `/app/signals` | Community calls and model signals |
 | `/app/portfolio` | Portfolio |
 | `/app/forum`, `/app/forum/:id` | Questions and answers |
 | `/app/tribe` | Chat rooms |
