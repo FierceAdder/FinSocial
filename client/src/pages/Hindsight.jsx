@@ -118,6 +118,11 @@ const Hindsight = () => {
     }
   };
 
+  // On a phone the result opens below the form, so bring it into view.
+  useEffect(() => {
+    if (result) document.querySelector('.hind-result')?.scrollIntoView?.({ block: 'nearest' });
+  }, [result]);
+
   const calculateResult = () => {
     if (!priceDate || !tradePrice || !currentPrice || !(tradeQty > 0)) return;
     const invested = tradePrice * tradeQty;

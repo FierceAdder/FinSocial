@@ -1,14 +1,67 @@
-# FinSocial — Community-Driven Virtual Brokerage
+# FinSocial
 
-FinSocial is a demo-ready social paper-trading platform for the Indian market (NSE/BSE). Users trade with virtual money, read model signals about the size of likely price moves, chat in Tribe rooms, ask questions on the forum, and get help from FinBot — with real-time updates over WebSockets.
+**Practise investing in Indian shares, with pretend money and other people.** You guess what a real share did next before you are told its name, and the app scores you honestly against the laziest possible strategy.
 
-The **landing page** opens on a playable Blind Replay round: a real share price with the name and dates hidden. Call the next 5 trading days and see what happened.
+Built for the Fidelity Hackathon 2026 (community-driven virtual brokerage).
 
-## Live demo
+**Hosted version:** https://fin-social-eight.vercel.app (it runs what was last merged to `main`, and a free host can take a minute to wake)
 
+![The landing page with a playable round](docs/images/landing.png)
 
-**Web app (Vercel)** | https://fin-social-eight.vercel.app
+## Blind Replay
 
+Most paper-trading apps reward luck in a rising market. Blind Replay takes that away:
+
+1. You see 90 days of a real share's chart. The name and dates are hidden.
+2. You call the next 5 trading days: up, flat or down (flat is a move of 1.5% or less).
+3. The name, the result, other players' calls and the computer model's call are revealed.
+
+Your score appears after 20 calls, always beside what you would have scored by giving the most common answer every time. A Mentor badge needs 100 calls and a result that luck is unlikely to explain. You can play on the landing page without an account.
+
+![A round after the reveal](docs/images/reveal.png)
+
+## The rest of the app
+
+| Part | What it does |
+|------|--------------|
+| **Dashboard** | Your practice money, the whole market in one coloured map, a price chart, the largest expected moves, and the community feed |
+| **Stocks** | 25 large Indian shares with charts, a 52-week range, votes, a watchlist and price alerts |
+| **Trading** | ₹10,00,000 of pretend money. Trades fill at the closing price of the market date |
+| **Portfolio** | What you hold, by type of business, and a comparison with a different mix |
+| **Signals** | People post BUY or SELL calls with a reason, and each is scored after 5 trading days. The model's figures are on a separate tab |
+| **Hindsight** | Pick a past date, make a pretend trade, then see what came next |
+| **Tribe rooms** | Live chat, polls, shared Blind Replay rounds, and FinBot when nobody has answered |
+| **Forum** | Questions, answers and votes |
+| **Plain words** | Tap an underlined word such as P&L or RSI for a one-sentence meaning |
+
+It has light and dark themes, works from 360 px wide, and turns its motion off for people who ask their device for less.
+
+![The dashboard in dark mode](docs/images/dashboard-dark.png)
+![Hindsight after a pretend trade](docs/images/hindsight.png)
+![Landing page and dashboard on a phone](docs/images/phone.png)
+
+## How good is the model?
+
+Tested year by year, 2020 to 2026, on 40,920 predictions about dates it had not been trained on (`ml-service/models/metrics.json`):
+
+| Question | Result | Plain meaning |
+|----------|--------|---------------|
+| Up, flat or down? | 39.8% right, against 37.3% for always giving the most common answer | A small edge, from spotting flat weeks |
+| Up or down only? | AUC 0.48 | No better than a coin toss, and the app says so |
+| How big a move? | R² 0.22 against the share's own average | Real skill. This is the figure the app leads with |
+| Does the move stay inside the expected size? | 62% of the time | The app says "about 6 times in 10" |
+
+Direction uses logistic regression and size uses ridge regression.
+
+## Known limits
+
+- **Prices run 31 days behind, on purpose.** Indian rules set a 30-day lag for educational use of price data.
+- **Blind Replay can be cheated.** Someone determined could match a chart to public price history. Community calls can be looked up the same way, so they do not count towards the Mentor badge.
+- **Pseudonyms are thin.** Trades in the feed carry a pseudonym, but a trade and a signed community call on the same share at the same time could be matched to one person.
+- **Past splits and bonus issues are not applied to holdings.** If a share splits after you buy it, your average cost is not adjusted.
+- **News is often empty.** The free news plan reaches back about as far as the 31-day lag.
+- **FinBot has not been tested against the live Gemini service.** Without a key it says it cannot answer.
+- **Scheduled jobs need Redis and an awake server.** On a sleeping free host, call results and signals wait for the next visit.
 
 ## Stack
 
@@ -29,7 +82,7 @@ The **landing page** opens on a playable Blind Replay round: a real share price 
 ├── ml-service/       Model inference + training
 ├── gen-ai-service/   FinBot, news summaries
 ├── nginx/            Local gateway (:9999)
-├── docs/             ER diagram & user flows
+├── docs/             Deploy guide, ER diagram and user flows, images
 └── docker-compose.yml
 ```
 
@@ -94,73 +147,6 @@ Takes a few minutes for all tickers.
 |---------|-----|
 | **App (via Nginx)** | http://localhost:9999 |
 | **API** | http://localhost:9999/api |
-
----
-
-## Features
-
-### Landing & onboarding
-
-- **Practice rounds:** six real rounds bundled with the page, so it works with no API. Rebuild them from stored history with `cd server && node prisma/export-demo-rounds.js`.
-- **Explanations:** what a reveal teaches, an example Lounge question, and how scores are compared with a baseline.
-- **Signed in:** the sign-up buttons become a way into the app.
-
-### Trading & portfolio
-
-- **Virtual portfolio** — ₹10L starting balance; BUY/SELL at the closing price of the market date.
-- **Watchlist** — Server-backed with localStorage fallback.
-
-### Dashboard
-
-- **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; daily bars up to the market date.
-- **Configurable symbol** — Pick any listed stock; choice is saved per user in `localStorage` and survives reload.
-- **Signal board** — The 5 shares with the largest expected move over the next 5 trading days.
-- **Signal stat** — How many shares are expected to move more than usual.
-- **Signal refresh** — One `Signal` row per stock, replaced in one transaction; Socket.IO emits a single `signals:refreshed` event.
-- **Trending strip** — Top movers; **market news**, updated by the scheduled job.
-- **Community feed & leaderboard** — Weekly / monthly / all-time; leaderboard rows link to user profiles (`userId`).
-
-### Client caching (stale-while-revalidate)
-
-- In-memory cache (~3 min TTL, per user) in `client/src/utils/appCache.js` for **Home**, **Stocks**, **Portfolio**, **Forum**, **Tribe**, and **Hindsight**.
-- Revisiting a page shows the last payload immediately while refreshing in the background.
-- Chart OHLC is shared per ticker across Home, Stocks, and Hindsight.
-- Cache clears on **logout**. See [client/README.md](client/README.md).
-
-### Auth & navigation
-
-- **Landing** (`/`) — Marketing site; unauthenticated users are sent here (not `/auth`) when opening protected routes.
-- **Sign-in / sign-up** — Show/hide password toggle; wrong credentials stay on the form (401 does not trigger a global logout redirect).
-- **Logout** — Clears session and returns to `/`.
-- **Deep links** — `/app/stocks?ticker=RELIANCE.NS` opens stock detail; profile holdings use the full API ticker; leaderboard opens `/app/profile/:userId`.
-
-### Signals
-
-- **Expected swing** — A size that the move over 5 trading days, up or down, stays under about 6 times in 10 (62% in walk-forward tests), shown against what is usual for the share (`calm`, `usual` or `wild`). This is the part with real skill: R² about 0.22.
-- **Direction guess** — Up, flat or down with a probability. Between up and down it is no better than a coin toss (AUC 0.48), and it is labelled that way. See `ml-service/models/metrics.json`.
-- **No signal** — A share whose stored history cannot support a prediction shows the reason instead. A failed refresh keeps the last signal with its date.
-- **Alerts** — Watchers are told when a share's expected swing changes to `wild`. Never about direction.
-- **Community votes** — Stored and shown next to the signal, never mixed into the model's numbers.
-- **Retrain:** Not automatic; see below.
-
-### Social & AI
-
-- **Profiles** — View any user at `/app/profile/:userId`; follow/unfollow; holdings are shown to the owner only.
-- **Leaderboard** — Weekly / monthly / all-time ranks; click a row to open that user’s profile.
-- **Holdings → Stocks** — Click a holding on your own profile to open `/app/stocks?ticker=…` for that symbol.
-- **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
-- **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
-- **FinBot** — Gemini; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); says it is unavailable if all models fail.
-- **Sentiment** — Per-stock community votes, shown on their own.
-- **Hindsight** — Replay a historical date and estimate P&amp;L.
-
-### Background jobs (core-api)
-
-| Job | Schedule |
-|-----|----------|
-| Leaderboard snapshot | Hourly |
-| News for the market date | Server start and 01:15 IST |
-| Daily price bars, then ML signal refresh | Server start and **01:00 IST** |
 
 ---
 
@@ -250,6 +236,8 @@ cd gen-ai-service && pytest -v
 
 ## Production deployment
 
+**Merging to `main` deploys.** Upgrading a database made by an older version changes its data, and rolling back needs care. Follow [docs/DEPLOY.md](docs/DEPLOY.md) step by step; the notes below are only a summary.
+
 ### Render — core-api
 
 - **Build:** `cd server && npm ci && npx prisma generate`
@@ -275,7 +263,7 @@ cd gen-ai-service && pytest -v
 ### Post-deploy checklist
 
 1. Run **`npm run import-history`** against production DB (Render shell or one-off job).
-2. Optionally **`python train_model.py`** on ml-service, then redeploy ml-service.
+2. Run **`python ml-service/walk_forward.py --write`** once, so Blind Replay can show the model's call.
 3. Set env vars below on each service.
 4. Do not seed production: `npm run seed` creates demo accounts with a public password and refuses when `NODE_ENV=production`. `entrypoint.sh` creates the Tribe channels but no stocks.
 
