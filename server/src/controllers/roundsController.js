@@ -11,6 +11,7 @@ const callSchema = z.object({
     .refine((r) => !r.includes('\0'), 'reason has a character that cannot be saved')
     .nullish()
     .transform((r) => r || null),
+  channelId: z.string().max(64).optional(), // sent by a Tribe room's card
 });
 
 const notFound = (res) => res.status(404).json({ error: 'Round not found' });
@@ -48,17 +49,25 @@ exports.call = async (req, res) => {
   const round = await findRound(req.params.id);
   if (!round) return notFound(res);
 
-  const { direction, reason } = parsed.data;
+  const { direction, reason, channelId } = parsed.data;
+  // Counts towards a room only when that room really has this round.
+  const fromRoom = channelId
+    && await prisma.chatMessage.findFirst({ where: { channelId, roundId: round.id }, select: { id: true } });
   let mine;
   try {
     mine = await prisma.roundCall.create({
-      data: { roundId: round.id, userId: req.user.userId, direction, reason, correct: direction === round.outcome },
+      data: {
+        roundId: round.id, userId: req.user.userId, direction, reason, correct: direction === round.outcome,
+        ...(fromRoom && { channelId }),
+      },
     });
   } catch (error) {
     // The unique index decides between two calls at the same moment.
     if (error.code === 'P2002') return res.status(409).json({ error: 'You have already called this round.' });
     throw error;
   }
+  // No direction, name or reason: people who have not called are listening too.
+  if (fromRoom) global.io?.to(channelId).emit('tribe:round_call', { roundId: round.id });
   res.json(await reveal(round, mine));
 };
 

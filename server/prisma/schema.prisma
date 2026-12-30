@@ -215,6 +215,9 @@ model ChatMessage {
   timestamp DateTime     @default(now())
   pollId    String?
   poll      TribePoll?   @relation(fields: [pollId], references: [id], onDelete: SetNull)
+  // A Blind Replay round started in this room; clients get the id only.
+  roundId   String?
+  round     ReplayRound? @relation(fields: [roundId], references: [id], onDelete: SetNull)
 
   @@index([channelId, timestamp])
 }
@@ -357,6 +360,7 @@ model ReplayRound {
 
   calls      RoundCall[]
   pendingFor User[]
+  messages   ChatMessage[]
 
   @@unique([stockId, cutDate])
 }
@@ -370,6 +374,8 @@ model RoundCall {
   direction String // UP | FLAT | DOWN
   reason    String?
   correct   Boolean
+  // The room whose card the call was made from; null for calls made elsewhere.
+  channelId String?
   createdAt DateTime    @default(now())
 
   @@unique([roundId, userId])

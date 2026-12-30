@@ -92,6 +92,7 @@ async function answerLounge({ channelId, userId, content, timestamp }) {
     where: {
       channelId,
       isBot: false,
+      roundId: null,
       timestamp: { gte: timestamp },
       OR: [{ userId: { not: userId } }, { content: { contains: '@finbot', mode: 'insensitive' } }],
     },

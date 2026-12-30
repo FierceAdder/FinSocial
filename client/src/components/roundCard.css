@@ -1,0 +1,17 @@
+.msg-row .msg-body:has(.round-card){flex:1;min-width:0;max-width:min(100%,560px)}
+.msg-bubble.round-bubble{padding:12px;background:var(--bg)}
+.round-card{display:flex;flex-direction:column;gap:10px;min-height:60px;overflow-wrap:anywhere}
+.round-title{font-weight:700}
+.round-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.round-card .replay{gap:12px}
+.round-card .replay h2{font-size:1.05rem}
+.round-card .replay header p{font-size:.85rem}
+.round-card .replay-chart svg{height:clamp(180px,30vw,240px)}
+.round-card .replay-chart figcaption{font-size:.75rem}
+.round-card .replay-calls{gap:6px}
+.round-card .replay-call{padding:10px 4px}
+.round-card .replay-keys{display:none} /* the 1, 2, 3 keys are off in rooms */
+.round-room{border-top:1px solid var(--border);padding-top:10px}
+.round-room h3{font-size:.95rem;font-weight:700}
+.round-room ul{list-style:none;margin-top:8px;display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.round-room li p{white-space:pre-wrap;color:var(--text2)}
