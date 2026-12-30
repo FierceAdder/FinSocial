@@ -71,6 +71,7 @@ app.use('/api/alerts', require('./routes/alerts'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/social', require('./routes/social'));
 app.use('/api/system', require('./routes/system'));
+app.use('/api/rounds', require('./routes/rounds'));
 
 // Global error handler
 app.use((err, req, res, _next) => {

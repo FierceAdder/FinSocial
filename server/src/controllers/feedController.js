@@ -1,7 +1,7 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
-const { marketDayEnd } = require('../utils/marketClock');
+const { newsWindow } = require('../utils/marketClock');
 
 const SIGNAL_STOCK_INCLUDE = {
   stock: { select: { ticker: true, displayTicker: true, name: true, price: true, changePct: true } },
@@ -56,8 +56,9 @@ exports.getFeed = async (req, res) => {
 exports.getNews = async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit, 10) || 20, 50);
+    const { from, to } = newsWindow();
     const articles = await prisma.newsArticle.findMany({
-      where: { publishedAt: { lte: marketDayEnd() } },
+      where: { publishedAt: { gte: from, lte: to } },
       orderBy: { publishedAt: 'desc' },
       take: limit,
       select: {

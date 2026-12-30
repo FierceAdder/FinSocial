@@ -3,9 +3,8 @@ const YahooFinance = require('yahoo-finance2').default;
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { sleep } = require('../utils/sleep');
-const { upsertDailyHistory } = require('../utils/stockHistoryUpsert');
 const { evaluatePriceAlertsForStock } = require('./priceAlertService');
-const { DAY_MS, toBarDate, marketDate, marketDayEnd, isStale } = require('../utils/marketClock');
+const { DAY_MS, toBarDate, marketDate, marketDayEnd, isStale, isBarDate } = require('../utils/marketClock');
 const STOCKS = require('../data/stocks');
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
@@ -13,9 +12,12 @@ const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 const PAUSE_MS = 500;
 const RETRY_MS = 2000;
 const TIMEOUT_MS = 15000;
-const OVERLAP_DAYS = 10;
-/** Fewer stored bars than this and the whole history is fetched again. */
-const FULL_HISTORY_MIN_BARS = 250;
+/** A reply with less than this share of the stored bar count is not trusted to replace them. */
+const MIN_REPLY_SHARE = 0.9;
+/** Stored closes compared with fetched ones to notice a split. */
+const SPLIT_CHECK_BARS = 15;
+/** Bars needed for the price columns (52 weeks). */
+const PRICE_BARS = 260;
 
 /** Database ticker to Yahoo symbol, where an older database used another name. */
 const YAHOO_ALIASES = { 'KOTAK.NS': 'KOTAKBANK.NS' };
@@ -54,26 +56,23 @@ async function fetchBars(ticker, from) {
   return [...byDay.values()].sort((a, b) => a.date - b.date);
 }
 
-/** New bars for a stored stock. `split` means Yahoo rescaled history, so all of it was fetched again. */
-async function fetchSince(stock, full) {
+/** The whole history for a stored stock. `split` means Yahoo has rescaled it since it was stored. */
+async function fetchHistory(stock) {
   const where = { stockId: stock.id };
   const [recent, count, earliest] = await Promise.all([
-    prisma.stockHistory.findMany({ where, orderBy: { date: 'desc' }, take: OVERLAP_DAYS + 5 }),
+    prisma.stockHistory.findMany({ where, orderBy: { date: 'desc' }, take: SPLIT_CHECK_BARS }),
     prisma.stockHistory.count({ where }),
     prisma.stockHistory.findFirst({ where, orderBy: { date: 'asc' } }),
   ]);
-  const fullFrom = new Date(Math.min(tenYearsBack(), earliest?.date ?? Infinity));
-  const from = !full && count >= FULL_HISTORY_MIN_BARS
-    ? new Date(recent[0].date.getTime() - OVERLAP_DAYS * DAY_MS)
-    : fullFrom;
-
-  let bars = await fetchBars(stock.ticker, from);
+  const bars = await fetchBars(stock.ticker, new Date(Math.min(tenYearsBack(), earliest?.date ?? Infinity)));
+  if (bars.length < count * MIN_REPLY_SHARE) {
+    throw new Error(`Yahoo returned ${bars.length} bars, ${count} are stored. Stored bars kept.`);
+  }
   const stored = new Map(recent.map((b) => [b.date.getTime(), b.close]));
   // shortcut: after a split, users' holdings, average costs and alert targets are not adjusted.
   // Adjust them when corporate actions are tracked.
   const split = bars.some((b) => stored.has(b.date.getTime())
     && Math.abs(b.close / stored.get(b.date.getTime()) - 1) > 0.01);
-  if (split && from !== fullFrom) bars = await fetchBars(stock.ticker, fullFrom);
   return { bars, split };
 }
 
@@ -99,37 +98,56 @@ function priceFields(bars) {
   };
 }
 
-/** Price a stock from its stored bars. Alerts run once for each new bar date. */
-async function reprice(stock, { split = false } = {}) {
-  const bars = await prisma.stockHistory.findMany({
-    where: { stockId: stock.id, date: { lte: marketDate() } },
-    orderBy: { date: 'desc' },
-    take: 260,
-  });
-  const data = priceFields(bars);
-  const before = { price: stock.price, lastUpdated: stock.lastUpdated };
-  await prisma.stock.update({ where: { id: stock.id }, data });
-  Object.assign(stock, data);
-  if (!bars.length) return;
+/**
+ * Price a stock from `bars` (newest first), replacing its stored history with `replace` when given.
+ * One transaction, so an interruption leaves the old bars with the old price. Alerts run once per new bar date.
+ */
+async function applyPrices(stock, bars, { split = false, replace } = {}) {
+  const data = priceFields(bars.slice(0, PRICE_BARS));
+  const where = { stockId: stock.id };
+  // A wall-clock lastUpdated means the price and signals came from live quotes.
+  const liveEra = !isBarDate(stock.lastUpdated);
+  const advanced = !liveEra && data.lastUpdated > stock.lastUpdated;
+  const previous = stock.price;
 
-  try {
-    // A wall-clock lastUpdated means the old price was a live quote, not a close to compare with.
-    const wasClose = before.lastUpdated?.getTime() % DAY_MS === 0;
-    if (split || !wasClose) {
-      await prisma.priceAlert.updateMany({ where: { stockId: stock.id }, data: { lastPrice: data.price } });
-    } else if (data.lastUpdated > before.lastUpdated) {
-      await evaluatePriceAlertsForStock(stock.id, before.price, data.price);
+  await prisma.$transaction([
+    ...(replace ? [
+      prisma.stockHistory.deleteMany({ where }),
+      prisma.stockHistory.createMany({ data: replace.map((b) => ({ stockId: stock.id, ...b })) }),
+    ] : []),
+    prisma.stock.update({ where: { id: stock.id }, data }),
+    ...(bars.length && (split || liveEra)
+      ? [prisma.priceAlert.updateMany({ where, data: { lastPrice: data.price } })] : []),
+    ...(liveEra ? [prisma.signal.deleteMany({ where })] : []),
+  ]);
+  Object.assign(stock, data);
+
+  if (advanced && !split) {
+    try {
+      await evaluatePriceAlertsForStock(stock.id, previous, data.price);
+    } catch (err) {
+      logger.warn('[PriceAlert] Evaluation failed', { ticker: stock.ticker, error: err.message });
     }
-  } catch (err) {
-    logger.warn('[PriceAlert] Evaluation failed', { ticker: stock.ticker, error: err.message });
   }
 }
 
-async function run({ full = false } = {}) {
-  // First, without any network: nothing newer than the market date stays stored or priced.
+/** The offline step: nothing newer than the market date stays stored or priced. No network, no Redis. */
+async function repriceFromStored() {
   await prisma.stockHistory.deleteMany({ where: { date: { gt: marketDate() } } });
   const stocks = await prisma.stock.findMany();
-  for (const stock of stocks) await reprice(stock);
+  for (const stock of stocks) {
+    const bars = await prisma.stockHistory.findMany({
+      where: { stockId: stock.id, date: { lte: marketDate() } },
+      orderBy: { date: 'desc' },
+      take: PRICE_BARS,
+    });
+    await applyPrices(stock, bars);
+  }
+  return stocks;
+}
+
+async function run() {
+  const stocks = await repriceFromStored();
 
   const known = new Set(stocks.map((s) => yahooSymbol(s.ticker)));
   const all = [...stocks, ...STOCKS.filter((s) => !known.has(s.ticker))];
@@ -139,15 +157,15 @@ async function run({ full = false } = {}) {
   for (const entry of all) {
     try {
       const { bars, split } = entry.id
-        ? await fetchSince(entry, full)
+        ? await fetchHistory(entry)
         : { bars: await fetchBars(entry.ticker, tenYearsBack()), split: false };
       if (!bars.length) throw new Error('No data from Yahoo');
       // A new stock is only created once it has a real price.
       const stock = entry.id ? entry : await prisma.stock.create({
         data: { ...entry, price: 0, change: 0, changePct: 0 },
       });
-      imported += await upsertDailyHistory(stock.id, bars);
-      await reprice(stock, { split });
+      await applyPrices(stock, bars.slice().reverse(), { split, replace: bars });
+      imported += bars.length;
       priced += 1;
     } catch (err) {
       logger.warn('[MarketSync] Stock failed', { ticker: entry.ticker, error: err.message });
@@ -163,9 +181,9 @@ async function run({ full = false } = {}) {
 let running = null;
 
 /** @returns {Promise<{ imported: number, priced: number, failed: number }>} */
-function syncMarket(options) {
-  running ||= run(options).finally(() => { running = null; });
+function syncMarket() {
+  running ||= run().finally(() => { running = null; });
   return running;
 }
 
-module.exports = { syncMarket };
+module.exports = { syncMarket, repriceFromStored };

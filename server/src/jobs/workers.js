@@ -101,13 +101,7 @@ const startWorkers = () => {
     const jobType = job.data.type;
 
     if (jobType === 'sync_market') {
-      const result = await syncMarket();
-      if (result.priced) {
-        // One signal refresh per market date; a failed one is removed, so the next sync retries it.
-        signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })
-          .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
-      }
-      return result;
+      return syncAndQueueSignals();
     }
 
     if (jobType !== 'fetch_news') {
@@ -173,4 +167,15 @@ const startWorkers = () => {
   });
 };
 
-module.exports = { startWorkers };
+/** Sync the market, then refresh signals. The sync itself does not wait for Redis. */
+async function syncAndQueueSignals() {
+  const result = await syncMarket();
+  if (result.priced) {
+    // One signal refresh per market date; a failed one is removed, so the next sync retries it.
+    signalQueue.add({}, { jobId: `signals-${dayString(marketDate())}`, removeOnComplete: 5, removeOnFail: true })
+      .catch((err) => logger.warn('[Worker] Signal queue unavailable', { error: err.message }));
+  }
+  return result;
+}
+
+module.exports = { startWorkers, syncAndQueueSignals };

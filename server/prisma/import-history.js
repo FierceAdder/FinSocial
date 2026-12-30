@@ -6,7 +6,7 @@ require('dotenv').config();
 const { syncMarket } = require('../src/services/marketSync');
 const prisma = require('../src/utils/prisma');
 
-syncMarket({ full: true })
+syncMarket()
   .then(async (result) => {
     console.log(result);
     await prisma.$disconnect();
