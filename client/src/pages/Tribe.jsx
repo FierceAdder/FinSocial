@@ -10,6 +10,7 @@ import {
   setTribeMessagesCache,
 } from '../utils/appCache';
 import { useSocket } from '../hooks/useSocket';
+import { sendChatMessage } from '../utils/sendChatMessage';
 import TribePollCard from '../components/TribePollCard';
 
 function tallyFromVotes(options, votes) {
@@ -50,6 +51,7 @@ const Tribe = () => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const [pollModal, setPollModal] = useState(false);
   const [pollQ, setPollQ] = useState('');
@@ -99,8 +101,12 @@ const Tribe = () => {
   useEffect(() => {
     if (!currentChannel || !socket) return;
 
-    socket.emit('join_room', currentChannel.id);
+    // The server forgets rooms on reconnect, and only members can send.
+    const joinRoom = () => socket.emit('join_room', currentChannel.id);
+    socket.on('connect', joinRoom);
+    if (socket.connected) joinRoom();
     setPollCountOverrides({});
+    setSendError(null);
 
     const msgCache = getTribeMessagesCache(currentChannel.id);
     if (isTribeMessagesFresh(currentChannel.id, user?.id) && msgCache?.messages) {
@@ -160,6 +166,7 @@ const Tribe = () => {
 
     return () => {
       socket.emit('leave_room', currentChannel.id);
+      socket.off('connect', joinRoom);
       socket.off('receive_message', handleMessage);
       socket.off('tribe:typing', handleTyping);
       socket.off('tribe:poll', onPollPayload);
@@ -205,9 +212,22 @@ const Tribe = () => {
     const content = input.trim();
     setInput('');
     setSending(true);
+    setSendError(null);
+
+    const send = async () => {
+      const error = await sendChatMessage(socket, currentChannel.id, content);
+      if (error) {
+        setInput(content);
+        setSendError(error);
+      }
+      return !error;
+    };
 
     if (content.startsWith('@finbot')) {
-      socket?.emit('send_message', { roomId: currentChannel.id, content });
+      if (!(await send())) {
+        setSending(false);
+        return;
+      }
       try {
         await apiClient.post('/tribe/finbot', { message: content.replace('@finbot', '').trim(), history: [] });
       } catch {
@@ -237,7 +257,7 @@ const Tribe = () => {
       return;
     }
 
-    socket?.emit('send_message', { roomId: currentChannel.id, content });
+    await send();
     setSending(false);
   };
 
@@ -413,13 +433,20 @@ const Tribe = () => {
             <div ref={messagesEndRef} />
           </div>
 
+          {sendError && (
+            <div className="news-feed-error" role="alert" style={{ margin: '0 16px' }}>
+              {sendError}
+            </div>
+          )}
+
           <form className="tribe-input-bar" onSubmit={handleSend}>
               <input 
               className="tribe-msg-input"
               placeholder={currentChannel ? `Message #${currentChannel.name}… — @finbot or /poll` : 'Select a channel...'}
               value={input}
               onChange={handleTypingInput}
-              disabled={!currentChannel || sending}
+              disabled={!currentChannel}
+              readOnly={sending}
             />
             <button className="tribe-send-btn" type="submit" disabled={!input.trim() || !currentChannel || sending}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">

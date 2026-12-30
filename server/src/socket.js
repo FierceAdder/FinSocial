@@ -2,6 +2,7 @@ const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const prisma = require('./utils/prisma');
 const logger = require('./utils/logger');
+const { parseChatMessage, allowSend, MAX_LENGTH } = require('./utils/chatMessage');
 const { createOriginCallback } = require('./utils/corsOrigins');
 
 module.exports = (server) => {
@@ -52,27 +53,28 @@ module.exports = (server) => {
     });
 
     socket.on('leave_room', (roomId) => {
-      if (!roomId) return;
+      if (!roomId || typeof roomId !== 'string') return;
       socket.leave(roomId);
       logger.info('User left room', { userId: socket.user.userId, roomId });
     });
 
     socket.on('tribe:typing', (data) => {
-      if (!data?.roomId) return;
+      if (!socket.rooms.has(data?.roomId)) return;
       socket.to(data.roomId).emit('tribe:typing', {
         userId: socket.user.userId,
         roomId: data.roomId,
       });
     });
 
-    socket.on('send_message', async (data) => {
-      const { roomId, content, message: legacyMsg } = data;
-      const text = content || legacyMsg || '';
+    socket.on('send_message', async (data, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const fail = (error) => reply({ ok: false, error });
 
-      if (!text.trim() || !roomId) {
-        socket.emit('error', { message: 'Message content and roomId are required' });
-        return;
-      }
+      const parsed = parseChatMessage(data);
+      if (!parsed) return fail(`Messages must be 1 to ${MAX_LENGTH} characters long.`);
+      const { roomId, text } = parsed;
+      if (!socket.rooms.has(roomId)) return fail('You are not in this room yet. Please try again.');
+      if (!allowSend(socket.user.userId)) return fail('You are sending messages too fast. Wait a few seconds.');
 
       try {
         const savedMessage = await prisma.chatMessage.create({
@@ -97,9 +99,10 @@ module.exports = (server) => {
           timestamp: savedMessage.timestamp,
           isBot: false,
         });
+        reply({ ok: true, id: savedMessage.id });
       } catch (error) {
         logger.error('Error saving chat message', { error: error.message });
-        socket.emit('error', { message: 'Failed to send message' });
+        fail('Your message could not be saved. Please try again.');
       }
     });
 
