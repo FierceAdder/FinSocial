@@ -16,6 +16,7 @@ const Forum = lazy(() => import('./pages/Forum'));
 const ForumDetail = lazy(() => import('./pages/ForumDetail'));
 const Tribe = lazy(() => import('./pages/Tribe'));
 const Hindsight = lazy(() => import('./pages/Hindsight'));
+const Replay = lazy(() => import('./pages/Replay'));
 const Profile = lazy(() => import('./pages/Profile'));
 
 const ProtectedRoute = ({ children }) => {
@@ -59,6 +60,7 @@ function App() {
               )}
             >
               <Route index element={<Home />} />
+              <Route path="replay" element={<Replay />} />
               <Route path="stocks" element={<Stocks />} />
               <Route path="portfolio" element={<Portfolio />} />
               <Route path="forum" element={<Forum />} />

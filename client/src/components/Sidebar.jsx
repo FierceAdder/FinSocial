@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import useStore from '../store';
 import { useLogout } from '../hooks/useLogout';
-import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle } from 'lucide-react';
+import { Home, Users, MessageSquare, Briefcase, TrendingUp, LogOut, Bell, Clock, UserCircle, EyeOff } from 'lucide-react';
 import { APP_BASE } from '../constants/routes';
 import MarketDate from './MarketDate';
 
@@ -14,6 +14,7 @@ const Sidebar = ({ onNotifClick, mobileOpen }) => {
 
   const navItems = [
     { to: APP_BASE, icon: <Home size={18} />, label: 'Home' },
+    { to: `${APP_BASE}/replay`, icon: <EyeOff size={18} />, label: 'Blind Replay' },
     { to: `${APP_BASE}/tribe`, icon: <Users size={18} />, label: 'Tribe Rooms' },
     { to: `${APP_BASE}/forum`, icon: <MessageSquare size={18} />, label: 'Q&A Forum' },
     { to: `${APP_BASE}/portfolio`, icon: <Briefcase size={18} />, label: 'Portfolio' },
