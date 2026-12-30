@@ -18,28 +18,28 @@ api.get.mockImplementation(async (url) => {
 
 async function replay(date) {
   fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: date } });
-  fireEvent.click(screen.getByRole('button', { name: 'Load historical view' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Calculate performance' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show past prices' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'See how it did' }));
 }
 
 describe('Hindsight', () => {
   it('compares with the market date, annualises a loss only past a year, and clears on a new date', async () => {
     render(<Hindsight />);
-    await screen.findByText(/by the market date, 29 Nov 2026/);
+    await screen.findByText(/29 Nov 2026/);
 
     await replay('2026-10-01');
-    expect(screen.getByText('-50.00%')).toBeTruthy();
+    expect(screen.getByText(/^-50\.00%/)).toBeTruthy();
     // The stock's last bar is older than the market date, so the price carries the bar's date.
-    expect(screen.getByText('Price on 1 Oct 2026:')).toBeTruthy();
-    expect(screen.getByText('Value on 1 Oct 2026')).toBeTruthy();
-    expect(screen.queryByText('Annualized Return')).toBeNull();
+    expect(screen.getAllByText('Price on 1 Oct 2026:')).toHaveLength(2);
+    expect(screen.getByText('Worth on 1 Oct 2026')).toBeTruthy();
+    expect(screen.queryByText(/as a yearly rate/)).toBeNull();
 
     await replay('2025-01-15'); // last bar 1 Oct 2026, 624 days: 0.5 ^ (365 / 624) - 1
-    expect(screen.getByText('-33.3%')).toBeTruthy();
+    expect(screen.getByText(/-33\.3% as a yearly rate/)).toBeTruthy();
 
     fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2025-02-01' } });
-    expect(screen.queryByRole('button', { name: 'Calculate performance' })).toBeNull();
-    expect(screen.queryByText('-33.3%')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See how it did' })).toBeNull();
+    expect(screen.queryByText(/-33\.3%/)).toBeNull();
   });
 
   it('does not refill a cleared scenario with a late reply', async () => {
@@ -50,13 +50,13 @@ describe('Hindsight', () => {
       : answer(url)));
     clearAppCache();
     render(<Hindsight />);
-    await screen.findByText(/by the market date/);
+    await screen.findByRole('button', { name: 'market date' });
     const input = document.querySelector('input[type="date"]');
     fireEvent.change(input, { target: { value: '2025-01-15' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load historical view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show past prices' }));
     fireEvent.change(input, { target: { value: '2025-02-01' } });
     await act(async () => finish({ data: { history: bars, price: 100 } }));
-    expect(screen.queryByRole('button', { name: 'Calculate performance' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See how it did' })).toBeNull();
     api.get.mockImplementation(answer);
   });
 });

@@ -17,19 +17,20 @@ function pseudonymForUser(userId) {
  * @param {string|null} viewerUserId - Authenticated viewer; own trades show as "You"
  */
 function sanitizeFeedEvent(event, viewerUserId = null) {
-  const isOwn = Boolean(viewerUserId && event.userId === viewerUserId);
-  const actor = isOwn
-    ? { label: 'You', initials: 'Y' }
-    : pseudonymForUser(event.userId);
 
   return {
     id: event.id,
     type: event.type,
     payload: event.payload,
     createdAt: event.createdAt,
-    actor,
-    isOwn,
+    ...actorFor(event.userId, viewerUserId),
   };
 }
 
-module.exports = { sanitizeFeedEvent, pseudonymForUser };
+/** Who to show for a row: the viewer's own say "You", everyone else is a pseudonym. */
+function actorFor(userId, viewerUserId = null) {
+  const isOwn = Boolean(viewerUserId && userId === viewerUserId);
+  return { actor: isOwn ? { label: 'You', initials: 'Y' } : pseudonymForUser(userId), isOwn };
+}
+
+module.exports = { sanitizeFeedEvent, pseudonymForUser, actorFor };

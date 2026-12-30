@@ -1,3 +1,4 @@
+import Term from './Term';
 import './replay.css';
 
 const percent = (v) => `${Math.round(v * 100)}%`;
@@ -18,7 +19,8 @@ export default function ReplayRecord({ record }) {
           <p><strong>Right {correct} of {n} times ({percent(hitRate)}).</strong></p>
           <p>Allowing for luck, your true rate is likely between {percent(low)} and {percent(high)}.</p>
           <p>
-            Always giving the most common answer on these same charts would have scored {percent(baseline)}.{' '}
+            <Term id="baseline">Baseline</Term>: always giving the most common answer on these same charts would have scored{' '}
+            {percent(baseline)}.{' '}
             {low > baseline ? 'Your whole range is above that.'
               : high < baseline ? 'Your whole range is below that so far.'
                 : 'That is inside your range, so we cannot yet tell you apart from it.'}

@@ -7,12 +7,15 @@ import MarketChart from '../components/MarketChart';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
-import { ChevronDown } from 'lucide-react';
 import NewsFeed from '../components/NewsFeed';
+import CommunityFeed from '../components/CommunityFeed';
 import Leaderboard from '../components/Leaderboard';
 import PageState from '../components/PageState';
 import FirstSteps from '../components/FirstSteps';
 import SignalSummary from '../components/SignalSummary';
+import Term from '../components/Term';
+import MoneyPanel from '../components/MoneyPanel';
+import MarketMap from '../components/MarketMap';
 import { APP_BASE } from '../constants/routes';
 import { DASHBOARD_EXCLUDED_TICKERS } from '../constants/dashboard';
 import { historyToChartData } from '../utils/chartHistory';
@@ -50,9 +53,8 @@ const Home = () => {
     || (cachedInit?.chartBaseHistory?.length > 0);
 
   const [trendingTickers, setTrendingTickers] = useState(cachedInit?.trendingTickers ?? []);
-  const [topStock, setTopStock] = useState(cachedInit?.topStock ?? null);
+  const [market, setMarket] = useState(cachedInit?.market ?? []);
   const [portfolioStats, setPortfolioStats] = useState(cachedInit?.portfolioStats ?? null);
-  const [feedItems, setFeedItems] = useState(cachedInit?.feedItems ?? []);
   const [signals, setSignals] = useState(cachedInit?.signals ?? []);
   const [chartRange, setChartRange] = useState(cachedInit?.chartRange ?? '2y');
   const [chartData, setChartData] = useState([]);
@@ -71,7 +73,7 @@ const Home = () => {
   const [firstSteps, setFirstSteps] = useState(() => (getDashboardCache().firstStepsHidden ? null : getDashboardCache().firstSteps));
   const titleRef = useRef(null);
   const [stocksState, setStocksState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
-  const [feedState, setFeedState] = useState(cachedInit?.feedItems?.length ? 'ok' : 'loading');
+  const [trendingState, setTrendingState] = useState(cachedInit?.trendingTickers?.length ? 'ok' : 'loading');
   const [signalStats, setSignalStats] = useState(cachedInit?.signalStats ?? null);
   const [chartStockOptions, setChartStockOptions] = useState(cachedInit?.chartStockOptions ?? []);
   const [chartTicker, setChartTicker] = useState(initTicker);
@@ -84,7 +86,7 @@ const Home = () => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-  const chartHeight = windowWidth < 600 ? 220 : 300;
+  const chartHeight = windowWidth < 600 ? 240 : 420;
   const signalsSocketDebounceRef = useRef(null);
   const chartFetchRef = useRef({ base: null });
 
@@ -155,20 +157,8 @@ const Home = () => {
       label: s.displayTicker || s.ticker.replace(/\.NS$/i, ''),
     }));
     const list = rawList.filter((s) => !DASHBOARD_EXCLUDED_TICKERS.has(s.ticker));
-    const toTickerRow = (s) => ({
-      tickerDisplay: s.displayTicker || s.ticker,
-      tickerFull: s.ticker,
-      price: s.price,
-      changePct: s.changePct ?? 0,
-      chg: `${s.changePct >= 0 ? '+' : ''}${s.changePct?.toFixed(2)}%`,
-      up: s.changePct >= 0,
-      id: s.id,
-    });
-    const trending = list.slice(0, 8).map(toTickerRow);
-    const top = list.length > 0 ? toTickerRow(list[0]) : null;
     setChartStockOptions(options);
-    setTopStock(top);
-    setTrendingTickers(trending);
+    setMarket(list);
     setStocksState('ok');
 
     const cachedTicker = getDashboardCache().chartTicker
@@ -195,8 +185,7 @@ const Home = () => {
     setDashboardCache({
       userId: user?.id ?? null,
       chartStockOptions: options,
-      trendingTickers: trending,
-      topStock: top,
+      market: list,
       chartTicker: resolvedTicker,
     });
     setStocksListCache({ list: rawList, userId: user?.id });
@@ -224,16 +213,16 @@ const Home = () => {
       .catch(() => {
         if (!cancelled) setLoadFailed(true);
       });
-    apiClient.get('/feed')
+    apiClient.get('/feed/trending')
       .then((r) => {
         if (cancelled) return;
-        const nextFeed = Array.isArray(r.data) ? r.data.slice(0, 6) : [];
-        setFeedItems(nextFeed);
-        setFeedState('ok');
-        persistDashboard({ feedItems: nextFeed });
+        const next = Array.isArray(r.data) ? r.data : [];
+        setTrendingTickers(next);
+        setTrendingState('ok');
+        persistDashboard({ trendingTickers: next });
       })
       .catch(() => {
-        if (!cancelled) setFeedState((s) => (s === 'ok' ? s : 'failed'));
+        if (!cancelled) setTrendingState((s) => (s === 'ok' ? s : 'failed'));
       });
     return () => { cancelled = true; };
   }, [user?.id, applyStocks, persistDashboard, attempt]);
@@ -348,13 +337,6 @@ const Home = () => {
 
   // Real-time feed updates via socket
   useSocket({
-    'feed:new': (event) => {
-      setFeedItems((prev) => {
-        const next = [{ ...event, isLive: true }, ...prev].slice(0, 8);
-        setDashboardCache({ feedItems: next });
-        return next;
-      });
-    },
     'feed:news': (article) => {
       setNewsArticles((prev) => {
         if (prev.some((a) => a.id === article.id)) return prev;
@@ -368,9 +350,6 @@ const Home = () => {
     },
   });
 
-  const balance = portfolioStats?.balance ?? 0;
-  const totalPnl = portfolioStats?.totalPnl ?? 0;
-
   const chartLabel =
     chartStockOptions.find((o) => o.ticker === chartTicker)?.label ||
     chartTicker.replace(/\.NS$/i, '');
@@ -383,7 +362,7 @@ const Home = () => {
 
   const retryPanels = () => {
     setStocksState((s) => (s === 'failed' ? 'loading' : s));
-    setFeedState((s) => (s === 'failed' ? 'loading' : s));
+    setTrendingState((s) => (s === 'failed' ? 'loading' : s));
     setAttempt((n) => n + 1);
   };
 
@@ -412,40 +391,14 @@ const Home = () => {
 
       <FirstSteps steps={firstSteps} onDismissed={hideFirstSteps} />
 
-      {/* Stats */}
-      <div className="home-stats">
-        <div className="card stat-card">
-          <div className="stat-val mono">₹{(balance / 100000).toFixed(2)}L</div>
-          <div className="stat-label">Virtual Balance</div>
-        </div>
-        <div className="card stat-card">
-          <div className={`stat-val mono ${totalPnl >= 0 ? 'positive' : 'negative'}`}>
-            {totalPnl >= 0 ? '+' : ''}₹{totalPnl.toFixed(0)}
-          </div>
-          <div className="stat-label">Total P&L</div>
-        </div>
-        <div className="card stat-card">
-          <div className="stat-val mono">{topStock?.price ? `₹${topStock.price.toFixed(0)}` : '—'}</div>
-          <div className="stat-label">Top Stock</div>
-          {topStock && (
-            <div style={{ fontSize: '0.72rem', color: 'var(--text3)', marginTop: '4px' }}>
-              <span className="mono" style={{ fontWeight: 600 }}>{topStock.tickerDisplay}</span>
-              {' '}
-              <span className={topStock.up ? 'positive' : 'negative'}>{topStock.chg}</span>
-            </div>
+      <div className="dashboard-section dash-top">
+        <MoneyPanel data={portfolioStats} />
+        <section className="card" aria-labelledby="market-map-heading">
+          <h2 id="market-map-heading" className="dashboard-section-title">The market in one look</h2>
+          {market.length > 0 ? <MarketMap stocks={market} onOpen={openStockPage} /> : (
+            <PageState error={stocksState === 'failed' && 'We could not load stocks.'} onRetry={retryPanels}>Loading the market…</PageState>
           )}
-        </div>
-        <div className="card stat-card">
-          <div className="stat-val mono">{signalStats?.total ? signalStats.wild : '—'}</div>
-          <div className="stat-label">
-            Signal: bigger moves than usual
-            {signalStats != null && (
-              <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 400, marginTop: '2px' }}>
-                {signalStats.total ? `of ${signalStats.total} shares with a signal` : 'No signal yet'}
-              </span>
-            )}
-          </div>
-        </div>
+        </section>
       </div>
 
       <div className="dashboard-section dashboard-market-row">
@@ -453,8 +406,8 @@ const Home = () => {
         <section className="card dashboard-chart-card" aria-labelledby="dashboard-chart-heading" style={{ marginBottom: 0 }}>
           <div className="dashboard-section-head">
             <div>
-              <h2 id="dashboard-chart-heading" className="dashboard-section-title">Market chart</h2>
-              <p className="dashboard-section-desc">OHLC history for any listed stock</p>
+              <h2 id="dashboard-chart-heading" className="dash-chart-name">{chartLabel}</h2>
+              <p className="dashboard-section-desc">Move along the chart to read any day</p>
             </div>
             <div className="dashboard-section-head-controls">
               <select
@@ -504,40 +457,18 @@ const Home = () => {
           </div>
         </section>
 
-        <section className="card trending-card dashboard-market-trending" style={{ marginBottom: 0 }}>
-          <div style={{ marginBottom: '8px' }}>
-            <h2 className="dashboard-section-title" style={{ marginBottom: '4px' }}>🔥 Trending on FinSocial</h2>
-            <p className="dashboard-section-desc">Top 8 by daily % change</p>
-          </div>
-        {trendingTickers.length === 0 && (
-          <PageState error={stocksState === 'failed' && 'We could not load stocks.'} onRetry={retryPanels}>
-            {stocksState === 'ok' ? 'No stocks are listed yet.' : 'Loading stocks…'}
-          </PageState>
-        )}
-        <div className="trending-strip">
-            {trendingTickers.map((t) => (
-              <div
-                key={t.tickerFull}
-                className="trending-item"
-                onClick={() => openStockPage(t.tickerFull)}
-              >
-                <span className="trending-ticker mono">{t.tickerDisplay}</span>
-              <span className="trending-price mono">₹{t.price?.toFixed(0)}</span>
-              <span className={`mono ${t.up ? 'positive' : 'negative'}`}>{t.chg}</span>
-            </div>
-          ))}
-        </div>
-        </section>
         </div>
 
         <section className="card dashboard-signals-panel" aria-labelledby="dashboard-signals-heading" style={{ marginBottom: 0 }}>
           <div className="dashboard-section-head">
             <div>
-              <h2 id="dashboard-signals-heading" className="dashboard-section-title">Signals</h2>
+              <h2 id="dashboard-signals-heading" className="dashboard-section-title"><Term id="expected-swing">Signals</Term></h2>
               <p className="dashboard-section-desc">
                 {signals.length > 0
                   ? 'Largest expected moves over 5 trading days'
                   : 'How big a move to expect from each share'}
+                {signalStats?.total > 0 && `. ${signalStats.wild} of ${signalStats.total} shares may move more than usual`}
+                . The % in each guess is the model&apos;s <Term id="confidence">confidence</Term>.
               </p>
             </div>
           </div>
@@ -579,75 +510,39 @@ const Home = () => {
         </section>
       </div>
 
-      <button
-        type="button"
-        className="dashboard-scroll-cue"
-        onClick={() => document.getElementById('dashboardNews')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-      >
-        News &amp; community below
-        <ChevronDown size={16} strokeWidth={2.5} aria-hidden />
-      </button>
-
-      <section id="dashboardNews" className="dashboard-section card">
-        <h2 className="dashboard-section-title" style={{ marginBottom: '12px' }}>📰 Market News</h2>
-        <NewsFeed
-          articles={newsArticles}
-          loading={newsLoading}
-          error={newsError}
-        />
-      </section>
-
-      <div className="grid-2 dashboard-section dashboard-social-grid">
-        <div className="card dashboard-feed-card">
-          <div className="card-title">Community Feed</div>
-          <div id="feedList" className="dashboard-feed-scroll">
-            {feedItems.length === 0 ? (
-              <PageState error={feedState === 'failed' && 'We could not load the community feed.'} onRetry={retryPanels}>
-                {feedState === 'ok' ? 'No activity yet. Make your first trade!' : 'Loading the feed…'}
+      <div className="dashboard-section dash-social">
+        <CommunityFeed onTraded={() => setAttempt((n) => n + 1)} />
+        <div className="dash-aside">
+          <Leaderboard />
+          <section className="card" aria-labelledby="trending-heading">
+            <h2 id="trending-heading" className="dashboard-section-title">Trending on FinSocial</h2>
+            <p className="dashboard-section-desc">Practice trades per stock in the last 7 days</p>
+            {trendingTickers.length === 0 ? (
+              <PageState error={trendingState === 'failed' && 'We could not load trending stocks.'} onRetry={retryPanels}>
+                {trendingState === 'ok' ? 'No trades in the last 7 days.' : 'Loading trades…'}
               </PageState>
-            ) : feedItems.map((f, idx) => {
-              const payload = f.payload || {};
-              const side = payload.side || 'BUY';
-              const ticker = payload.ticker || '';
-              const qty = payload.quantity || '';
-              const actorLabel = f.actor?.label || 'Community member';
-              const actorInitials = f.actor?.initials || '?';
-              return (
-                <div key={f.id || idx} className={`feed-item ${f.isLive ? 'feed-item-live' : ''}`}>
-                  <div
-                    className="feed-av"
-                    title={actorLabel}
-                    style={{ cursor: f.actor?.id ? 'pointer' : 'default' }}
-                    onClick={() => f.actor?.id && navigate(`${APP_BASE}/profile/${f.actor.id}`)}
-                  >{actorInitials}</div>
-                <div className="feed-body">
-                    <strong>{actorLabel}</strong>
-                    {' '}{side === 'BUY' ? 'bought' : 'sold'}{' '}
-                    <span className={side === 'BUY' ? 'positive' : 'negative'}>{qty} shares</span>
-                    {' of '}<strong>{ticker}</strong>
-                    {payload.reason && <div style={{ fontSize: '0.75rem', color: 'var(--text3)', marginTop: '2px' }}>
-                      "{payload.reason}"
-                    </div>}
-                    <div className="feed-time">{timeAgo(f.createdAt)}</div>
-                </div>
-                </div>
-              );
-            })}
-          </div>
+            ) : (
+              <ul className="bars">
+                {trendingTickers.map((t) => (
+                  <li key={t.ticker}>
+                    <button type="button" style={{ '--w': `${(t.trades / trendingTickers[0].trades) * 100}%` }} onClick={() => openStockPage(t.ticker)}>
+                      <strong>{t.displayTicker}</strong>
+                      <span>{t.trades} {t.trades === 1 ? 'trade' : 'trades'}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section id="dashboardNews" className="card">
+            <h2 className="dashboard-section-title">Market News</h2>
+            <p className="dashboard-section-desc">The tag on each headline is its <Term id="sentiment">sentiment</Term>.</p>
+            <NewsFeed articles={newsArticles} loading={newsLoading} error={newsError} />
+          </section>
         </div>
-
-        <Leaderboard />
       </div>
     </div>
   );
 };
-
-function timeAgo(date) {
-  const seconds = Math.floor((new Date() - new Date(date)) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
-}
 
 export default Home;

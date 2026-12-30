@@ -4,6 +4,8 @@ import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
 import { MODEL_TEST } from '../constants/landingFacts';
 import ReplayRound from '../components/ReplayRound';
+import Logo from '../components/Logo';
+import ThemeToggle from '../components/ThemeToggle';
 import rounds from '../data/demoRounds.json';
 import './landing.css';
 
@@ -108,15 +110,14 @@ export default function Landing() {
   return (
     <div className="lp">
       <a className="lp-skip" href="#lp-main">Skip to the practice chart</a>
-      <header className="lp-header lp-wrap">
+      <header className="lp-top">
+        <div className="lp-header lp-wrap">
         <Link to="/" className="lp-logo" translate="no">
-          <svg viewBox="0 0 28 28" fill="none" width="28" height="28" aria-hidden="true">
-            <rect width="28" height="28" rx="6" fill="#111" />
-            <path d="M7 20V12l5-4v12M16 20V8l5-4v16" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          <Logo />
           FinSocial
         </Link>
         <nav aria-label="Account">
+          <ThemeToggle />
           {isAuthenticated ? (
             <Link to={APP_BASE} className="lp-textlink">Open the app</Link>
           ) : (
@@ -126,6 +127,7 @@ export default function Landing() {
             </>
           )}
         </nav>
+        </div>
       </header>
 
       <main id="lp-main" tabIndex={-1}>
@@ -142,6 +144,7 @@ export default function Landing() {
           <Game isAuthenticated={isAuthenticated} />
         </section>
 
+        <div className="lp-band-wrap is-tinted">
         <section className="lp-section lp-wrap" aria-labelledby="lp-learn">
           <h2 id="lp-learn">What one reveal teaches you</h2>
           <p className="lp-lead">A share that moves a little has not really gone anywhere. In five days, that happens often.</p>
@@ -169,7 +172,9 @@ export default function Landing() {
             </div>
           </div>
         </section>
+        </div>
 
+        <div className="lp-band-wrap">
         <section className="lp-section lp-wrap lp-split" aria-labelledby="lp-ask">
           <div>
             <h2 id="lp-ask">Ask the basic question</h2>
@@ -192,7 +197,9 @@ export default function Landing() {
             </div>
           </figure>
         </section>
+        </div>
 
+        <div className="lp-band-wrap is-tinted">
         <section className="lp-section lp-wrap" aria-labelledby="lp-scores">
           <h2 id="lp-scores">Scores that do not flatter you</h2>
           <p className="lp-lead">
@@ -205,6 +212,7 @@ export default function Landing() {
             <li><strong>From call 100</strong>Beat it by more than luck could explain and you can earn a Mentor badge.</li>
           </ol>
         </section>
+        </div>
 
         <section className="lp-join" aria-labelledby="lp-join">
           <div className="lp-wrap">

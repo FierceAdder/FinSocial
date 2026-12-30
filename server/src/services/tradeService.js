@@ -6,7 +6,7 @@ class TradeRefused extends Error {}
  * The first write is to the user row: its lock makes one user's trades run in turn,
  * so the holding read after it cannot be stale.
  */
-async function applyTrade(tx, { userId, stock, side, quantity, reason, parentTradeId }) {
+async function applyTrade(tx, { userId, stock, side, quantity, reason }) {
   const totalValue = stock.price * quantity;
   const buying = side === 'BUY';
 
@@ -59,7 +59,6 @@ async function applyTrade(tx, { userId, stock, side, quantity, reason, parentTra
       executionPrice: stock.price,
       totalValue,
       reason: reason || null,
-      parentTradeId: parentTradeId || null,
     },
   });
 

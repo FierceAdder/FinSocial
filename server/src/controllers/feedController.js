@@ -2,6 +2,7 @@ const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { sanitizeFeedEvent } = require('../utils/feedAnonymize');
 const { newsWindow } = require('../utils/marketClock');
+const { withSocial, parseCursor, followedTickers } = require('./feedSocialController');
 
 const SIGNAL_STOCK_INCLUDE = {
   stock: { select: { ticker: true, displayTicker: true, name: true, price: true, changePct: true } },
@@ -50,18 +51,34 @@ async function withLiveVotes(signals) {
 
 exports.getFeed = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
+    const { page = '1', following, before } = req.query;
+    if (typeof page !== 'string' || !/^[1-9]\d{0,3}$/.test(page)) {
+      return res.status(400).json({ error: 'page must be a whole number from 1' });
+    }
     const limit = 20;
     const viewerUserId = req.user?.userId ?? null;
+    const where = { isPublic: true };
+    // `before` is "<createdAt>_<id>" of the last post already held. Unlike a page number, new posts do not shift it.
+    if (before !== undefined) {
+      const cursor = parseCursor(before);
+      if (!cursor) return res.status(400).json({ error: 'before is not valid' });
+      where.OR = [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }];
+    }
+    let followed;
+    if (following === '1') {
+      if (!viewerUserId) return res.status(401).json({ error: 'Sign in to see the stocks you follow' });
+      followed = await followedTickers(viewerUserId);
+      where.ticker = { in: followed };
+    }
 
     const events = await prisma.feedEvent.findMany({
-      where: { isPublic: true },
-      orderBy: { createdAt: 'desc' },
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
-      skip: (page - 1) * limit,
+      skip: (Number(page) - 1) * limit,
     });
 
-    res.json(events.map((e) => sanitizeFeedEvent(e, viewerUserId)));
+    res.json(await withSocial(events, viewerUserId, followed));
   } catch (error) {
     logger.error('getFeed error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch feed' });

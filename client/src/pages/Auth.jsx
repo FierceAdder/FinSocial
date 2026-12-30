@@ -4,6 +4,10 @@ import { Eye, EyeOff } from 'lucide-react';
 import useStore from '../store';
 import apiClient from '../api/client';
 import { APP_BASE } from '../constants/routes';
+import AuthChart from '../components/AuthChart';
+import Logo from '../components/Logo';
+import ThemeToggle from '../components/ThemeToggle';
+import './auth.css';
 
 const Auth = () => {
   // The landing page's sign-up buttons link to /auth?tab=register.
@@ -64,56 +68,49 @@ const Auth = () => {
   };
 
   return (
-    <div className="auth-page fade-in" id="authPage">
-      <div className="auth-container">
-        <Link to="/" className="auth-back-link">← Back to home</Link>
-        <Link to="/" className="auth-brand auth-brand-link">
-          <svg viewBox="0 0 28 28" fill="none" width="28" height="28">
-            <rect width="28" height="28" rx="6" fill="#111"/>
-            <path d="M7 20V12l5-4v12M16 20V8l5-4v16" stroke="#fff" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
-          <span>FinSocial</span>
-        </Link>
-        <p className="auth-tagline">Community-driven investing. Collective intelligence as a feature.</p>
-        
-        <div className="auth-card">
-          <div className="auth-tabs">
-            <button 
-              className={`auth-tab ${tab === 'login' ? 'active' : ''}`} 
-              onClick={() => { setTab('login'); setError(null); setShowPassword(false); }}
-            >
-              Sign In
-            </button>
-            <button 
-              className={`auth-tab ${tab === 'register' ? 'active' : ''}`} 
-              onClick={() => { setTab('register'); setError(null); setShowPassword(false); }}
-            >
-              Create Account
-            </button>
+    <div className="auth-page" id="authPage">
+      <div className="auth-show">
+        <p>Guess first. Then find out.</p>
+        <AuthChart />
+      </div>
+      <div className="auth-side">
+        <div className="auth-bar">
+          <Link to="/" className="auth-brand"><Logo /><span>FinSocial</span></Link>
+          <ThemeToggle />
+        </div>
+
+        <main className="auth-box">
+          <h1>{tab === 'login' ? 'Welcome back' : 'Start with ₹10,00,000'}</h1>
+          <p className="auth-lead">
+            {tab === 'login'
+              ? 'Your charts, trades and rooms are where you left them.'
+              : 'It is pretend money, for practising with real Indian share prices from 31 days ago.'}
+          </p>
+          <div className="auth-tabs" data-tab={tab}>
+            {[['login', 'Sign In'], ['register', 'Create Account']].map(([id, label]) => (
+              <button
+                key={id} type="button" className={`auth-tab ${tab === id ? 'active' : ''}`} aria-pressed={tab === id}
+                onClick={() => { setTab(id); setError(null); setShowPassword(false); }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          {error && !error.field && (
-            <div role="alert" style={{
-              padding: '10px 14px', margin: '0 24px', borderRadius: '8px',
-              background: '#fef2f2', color: '#dc2626', fontSize: '.85rem',
-              border: '1px solid #fecaca'
-            }}>
-              {error.message}
-            </div>
-          )}
+          {error && !error.field && <div role="alert" className="auth-alert">{error.message}</div>}
 
           <form className="auth-form" onSubmit={handleSubmit}>
             {tab === 'register' && (
-              <div className="auth-form-row">
+              <div className="auth-form-row auth-extra">
                 <div className="form-group">
                   <label className="form-label" htmlFor="auth-firstName">First Name</label>
-                  <input {...fieldProps('firstName')} className="form-input" type="text" placeholder="Ashmit" required
+                  <input {...fieldProps('firstName')} autoComplete="given-name" className="form-input" type="text" placeholder="Ashmit" required
                     value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                   {fieldError('firstName')}
                 </div>
                 <div className="form-group">
                   <label className="form-label" htmlFor="auth-lastName">Last Name</label>
-                  <input {...fieldProps('lastName')} className="form-input" type="text" placeholder="K." required
+                  <input {...fieldProps('lastName')} autoComplete="family-name" className="form-input" type="text" placeholder="K." required
                     value={lastName} onChange={(e) => setLastName(e.target.value)} />
                   {fieldError('lastName')}
                 </div>
@@ -122,7 +119,7 @@ const Auth = () => {
             
             <div className="form-group">
               <label className="form-label" htmlFor="auth-email">Email</label>
-              <input {...fieldProps('email')} className="form-input" type="email" placeholder="you@example.com" required
+              <input {...fieldProps('email')} autoComplete="email" className="form-input" type="email" placeholder="you@example.com" required
                 value={email} onChange={(e) => setEmail(e.target.value)} />
               {fieldError('email')}
             </div>
@@ -155,7 +152,7 @@ const Auth = () => {
             </div>
 
             {tab === 'register' && (
-              <div className="form-group">
+              <div className="form-group auth-extra">
                 <label className="form-label" htmlFor="auth-experienceLevel">Experience Level</label>
                 <select {...fieldProps('experienceLevel')} className="form-input" value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)}>
                   <option value="beginner">Beginner: Just getting started</option>
@@ -171,14 +168,8 @@ const Auth = () => {
             </button>
           </form>
 
-          <div className="auth-security">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="11" width="18" height="11" rx="2"/>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-            <span>Secure sign-in · traffic encrypted in transit</span>
-          </div>
-        </div>
+          <p className="auth-foot">Simulated trading only. Nothing here is investment advice.</p>
+        </main>
       </div>
     </div>
   );

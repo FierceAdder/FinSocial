@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bell } from 'lucide-react';
+import { Bell, Star } from 'lucide-react';
 import apiClient from '../api/client';
 import useStore from '../store';
 import {
@@ -20,6 +20,9 @@ import PriceAlertModal from '../components/PriceAlertModal';
 import PageState from '../components/PageState';
 import SignalSummary from '../components/SignalSummary';
 import CallConsensus from '../components/CallConsensus';
+import Term from '../components/Term';
+import Sparkline from '../components/Sparkline';
+import { price, rupees, signedPrice } from '../utils/money';
 import ChartRangeSelector from '../components/ChartRangeSelector';
 import ChartTypeSelector from '../components/ChartTypeSelector';
 import { DEFAULT_CHART_TYPE } from '../constants/chartTypes';
@@ -60,7 +63,7 @@ const Stocks = () => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-  const chartHeight = windowWidth < 600 ? 220 : 280;
+  const chartHeight = windowWidth < 600 ? 240 : 400;
 
   useEffect(() => {
     const silentList = isStocksListFresh(user?.id);
@@ -229,7 +232,8 @@ const Stocks = () => {
         )}
 
         <button className="stock-back" onClick={() => setSearchParams({})}>← Back to Stocks</button>
-        <div className="card">
+        <div className="stock-cols">
+        <div className="card stock-main">
           <div className="stock-info-bar">
             <div>
               <h2>{s.displayTicker}</h2>
@@ -237,9 +241,9 @@ const Stocks = () => {
             </div>
             <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <div>
-                <div className={`price mono ${pl ? 'positive' : 'negative'}`}>₹{s.price.toFixed(2)}</div>
+                <div className={`price mono ${pl ? 'positive' : 'negative'}`}>{price(s.price)}</div>
                 <div className={`mono ${pl ? 'positive' : 'negative'}`} style={{ fontSize: '.9rem' }}>
-                  {pl ? '+' : ''}₹{s.change?.toFixed(2)} ({pl ? '+' : ''}{s.changePct?.toFixed(2)}%)
+                  {signedPrice(s.change ?? 0)} ({pl ? '+' : ''}{s.changePct?.toFixed(2)}%)
                 </div>
               </div>
               <button
@@ -256,12 +260,25 @@ const Stocks = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '12px', fontSize: '.82rem', color: 'var(--text2)' }}>
-            {s.pe && <span>P/E: <strong>{s.pe.toFixed(1)}</strong></span>}
-            {s.high52 && <span>52W H: <strong className="mono">₹{s.high52.toFixed(0)}</strong></span>}
-            {s.low52 && <span>52W L: <strong className="mono">₹{s.low52.toFixed(0)}</strong></span>}
-            {s.volume && <span>Vol: <strong>{(s.volume / 1000000).toFixed(1)}M</strong></span>}
-          </div>
+          {s.high52 > s.low52 && (
+            <div className="range">
+              <div className="range-track" aria-hidden="true">
+                <span /><i style={{ left: `${Math.min(Math.max((s.price - s.low52) / (s.high52 - s.low52), 0), 1) * 100}%` }} />
+              </div>
+              <div className="range-ends">
+                <span><Term id="52-week">52-week</Term> low <strong>{rupees(s.low52)}</strong></span>
+                <span>52-week high <strong>{rupees(s.high52)}</strong></span>
+              </div>
+            </div>
+          )}
+          <p className="stock-facts">
+            {s.volume && <span><Term id="volume">Volume</Term>: <strong>{(s.volume / 1000000).toFixed(1)} million</strong></span>}
+            {s.pe && <span><Term id="pe">P/E</Term>: <strong>{s.pe.toFixed(1)}</strong></span>}
+          </p>
+
+          <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+            <Term id="candlestick">Candles</Term> show how prices moved. Prices are from the <Term id="market-date">market date</Term>, not today.
+          </p>
 
           <ChartRangeSelector value={chartRange} onChange={setChartRange} className="chart-range-bar" />
           <ChartTypeSelector
@@ -292,21 +309,27 @@ const Stocks = () => {
           </div>
         </div>
 
-        <div className="card" style={{ marginTop: '16px' }}>
+        <div className="stock-side">
+        <div className="card">
           <h3 className="card-title">Signal</h3>
           <SignalSummary signal={s.latestSignal} />
+          {s.latestSignal?.source === 'model' && (
+            <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+              The model&apos;s <Term id="expected-swing">expected swing</Term> is the size of move above. The % after the direction guess is its <Term id="confidence">confidence</Term>.
+            </p>
+          )}
           {s.latestSignal?.source === 'model' && s.latestSignal.rsi != null && (
             <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '0.78rem', color: 'var(--text3)' }}>
-              <span>RSI: <strong>{s.latestSignal.rsi.toFixed(1)}</strong></span>
-              <span>MACD: <strong>{s.latestSignal.macd?.toFixed(3)}</strong></span>
+              <span><Term id="rsi">RSI</Term>: <strong>{s.latestSignal.rsi.toFixed(1)}</strong></span>
+              <span><Term id="macd">MACD</Term>: <strong>{s.latestSignal.macd?.toFixed(3)}</strong></span>
             </div>
           )}
         </div>
 
-        <div style={{ marginTop: '16px' }}><CallConsensus key={s.id} stock={s} /></div>
+        <CallConsensus key={s.id} stock={s} />
 
-        <div className="card" style={{ marginTop: '16px' }}>
-          <div className="card-title">Community votes</div>
+        <div className="card">
+          <div className="card-title">Community votes (<Term id="sentiment">sentiment</Term>)</div>
           {!sentiment && (
             <PageState error={sentimentFailed && 'Community votes are not available right now.'} onRetry={retry}>
               Loading votes…
@@ -351,6 +374,8 @@ const Stocks = () => {
             </>
           )}
         </div>
+        </div>
+        </div>
       </div>
     );
   }
@@ -376,11 +401,14 @@ const Stocks = () => {
         />
         <div className="forum-tabs">
           <button className={`forum-tab ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>All</button>
-          <button className={`forum-tab ${filter === 'watchlist' ? 'active' : ''}`} onClick={() => setFilter('watchlist')}>★ Watchlist</button>
+          <button className={`forum-tab ${filter === 'watchlist' ? 'active' : ''}`} onClick={() => setFilter('watchlist')}>Watchlist</button>
         </div>
       </div>
 
       <div className="card">
+        <p style={{ fontSize: '0.8rem', color: 'var(--text2)', margin: '8px 0' }}>
+          These shares are listed on the <Term id="nse">NSE</Term>. The <Term id="expected-swing">expected swing</Term> is a computer estimate: about 6 times in 10, the share stays within it over 5 trading days. Prices are from the <Term id="market-date">market date</Term>, not today.
+        </p>
         <div className="table-wrap">
           {filteredStocks.length === 0 ? (
             <PageState error={listFailed && !stocksData.length && 'We could not load stocks.'} onRetry={retry}>
@@ -393,7 +421,7 @@ const Stocks = () => {
             <table className="data-table stocks-table">
               <thead>
                 <tr>
-                  <th></th><th>Ticker</th><th>Company</th><th>Price</th><th>Change</th><th>Sector</th><th>Signal</th>
+                  <th></th><th>Share</th><th>Company</th><th>Last month</th><th>Price</th><th>Change</th><th>Sector</th><th>Expected swing</th>
                 </tr>
               </thead>
               <tbody>
@@ -404,17 +432,18 @@ const Stocks = () => {
                     <tr key={s.ticker} onClick={() => setSearchParams({ ticker: s.ticker })}>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button className={`watchlist-star ${isW ? 'active' : ''}`} onClick={(e) => toggleWatchlist(s.ticker, s.id, e)}>
-                          {isW ? '★' : '☆'}
+                          <Star size={18} fill={isW ? 'currentColor' : 'none'} aria-hidden="true" />
                         </button>
                       </td>
                       <td className="mono" style={{ fontWeight: 700 }}>{s.displayTicker || s.ticker}</td>
                       <td>{s.name}</td>
-                      <td className="mono">₹{s.price.toFixed(2)}</td>
+                      <td><Sparkline values={s.spark} /></td>
+                      <td className="mono">{price(s.price)}</td>
                       <td className={`mono ${pl ? 'positive' : 'negative'}`}>
                         {pl ? '+' : ''}{s.changePct?.toFixed(2)}%
                       </td>
                       <td><span className="badge badge-gray">{s.sector || 'Unknown'}</span></td>
-                      <td className="signal-cell"><SignalSummary signal={s.latestSignal} /></td>
+                      <td className="signal-cell"><SignalSummary signal={s.latestSignal} compact /></td>
                     </tr>
                   );
                 })}

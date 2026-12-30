@@ -3,6 +3,7 @@ import Sidebar from './Sidebar';
 import FinBot from './FinBot';
 import NotificationPanel from './NotificationPanel';
 import MarketDate from './MarketDate';
+import Logo from './Logo';
 import { Menu, Bell } from 'lucide-react';
 import { Outlet, useLocation } from 'react-router-dom';
 import useStore from '../store';
@@ -70,10 +71,7 @@ const Layout = () => {
         </button>
         <div className="mobile-brand">
         <div className="logo">
-          <svg viewBox="0 0 28 28" fill="none" width="28" height="28">
-            <rect width="28" height="28" rx="6" fill="#111"/>
-            <path d="M7 20V12l5-4v12M16 20V8l5-4v16" stroke="#fff" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
+          <Logo />
           <span>FinSocial</span>
         </div>
         <MarketDate />

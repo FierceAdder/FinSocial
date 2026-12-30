@@ -61,7 +61,9 @@ export default function ReplayChart({ bars, outcomeBars, revealed }) {
         <svg viewBox={`0 0 ${SLOTS * SLOT} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
           <rect className="replay-future" x={cut} width={SLOTS * SLOT - cut} y="0" height={HEIGHT} />
           {lines.map((v) => <line key={v} className="replay-grid" x1="0" x2={SLOTS * SLOT} y1={y(v)} y2={y(v)} />)}
-          {bars.map((b, i) => <Candle key={b.i} bar={b} x={i * SLOT} y={y} maxVolume={maxVolume} />)}
+          <g className="replay-past" key={`${bars[0].c}-${bars.at(-1).v}`}>
+            {bars.map((b, i) => <Candle key={b.i} bar={b} x={i * SLOT} y={y} maxVolume={maxVolume} />)}
+          </g>
           <line className="replay-cut" x1={cut} x2={cut} y1="0" y2={HEIGHT} />
           {outcome.map((b, i) => (
             <g key={b.i} className="replay-outcome" style={{ animationDelay: `${i * 60}ms` }}>

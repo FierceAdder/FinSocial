@@ -86,7 +86,8 @@ async function consensus(stockId) {
 
 /**
  * Open calls by backing, then recent results. Authors are named as in the forum; no user id or
- * clock time goes out, so a call cannot be matched to the pseudonymous trade feed.
+ * clock time goes out. That does not rule out matching a call to the pseudonymous trade feed: with
+ * few traders, the same stock, price and date can give it away. Accepted limit.
  */
 async function listCalls({ viewerId, stockId }) {
   const find = (status, take, orderBy, only) => prisma.communityCall.findMany({

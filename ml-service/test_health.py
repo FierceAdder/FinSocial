@@ -168,7 +168,7 @@ def test_optimize_refuses_a_holding_whose_prices_stopped(client, monkeypatch):
     stopped = prices.index <= prices.index.max() - pd.Timedelta(days=service.MAX_STALE_DAYS + 1)
     prices.loc[~stopped, "SYNTH2.NS"] = np.nan
     status, data = _optimize(client, monkeypatch, prices)
-    assert status == 422 and data["error"].startswith("Prices for SYNTH2.NS stop on "), data
+    assert status == 422 and data["error"].startswith("Our prices for SYNTH2 stop on "), data
 
 
 def test_optimize_merges_a_repeated_holding(client, monkeypatch):
@@ -197,7 +197,7 @@ def test_optimize_refuses_a_short_holding(client, monkeypatch):
     prices.iloc[:-5, 2] = np.nan
     status, data = _optimize(client, monkeypatch, prices)
     assert status == 422 and data["optimizedPortfolio"] == []
-    assert data["error"] == "Not enough price history for SYNTH2.NS: 5 days, need 60"
+    assert data["error"] == "We need 60 days of past prices for SYNTH2, and have 5."
 
 
 @pytest.mark.parametrize("missing,used", [
@@ -214,12 +214,25 @@ def test_optimize_uses_only_shared_days(client, monkeypatch, missing, used):
     assert f"from {used} trading days" in data["optimizedPortfolio"][0]["reason"]
 
 
+@pytest.mark.parametrize("raised", [RuntimeError, ValueError, ModuleNotFoundError])
+def test_optimize_keeps_exception_text_out_of_the_reply(client, monkeypatch, caplog, raised):
+    def boom(tickers, lookback_days=730):
+        raise raised("secret detail")
+
+    monkeypatch.setattr(service, "db_engine", object())
+    monkeypatch.setattr(service, "load_close_panel", boom)
+    response = client.post("/optimize", json={"holdings": [{"ticker": "A.NS"}, {"ticker": "B.NS"}]})
+    assert response.status_code == 500
+    assert response.get_json()["error"] == service.OPTIMIZE_FAILED
+    assert "secret detail" in caplog.text
+
+
 def test_optimize_refuses_too_little_overlap(client, monkeypatch):
     prices = _prices()
     prices.iloc[:150, 0] = np.nan
     prices.iloc[120:-10, 1] = np.nan
     status, data = _optimize(client, monkeypatch, prices)
-    assert status == 422 and "share only 10 days" in data["error"]
+    assert status == 422 and "only 10 of the same days" in data["error"]
 
 
 @pytest.mark.filterwarnings("ignore:The default date adapter:DeprecationWarning")  # sqlite only

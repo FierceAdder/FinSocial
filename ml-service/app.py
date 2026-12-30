@@ -238,23 +238,33 @@ def compute_signal(ticker: str) -> dict:
 MAX_FILL_DAYS = 5
 
 
+def plain_ticker(ticker: str) -> str:
+    return ticker.replace(".NS", "").replace(".BO", "")
+
+
+class Refused(ValueError):
+    """A reason the optimiser cannot run, written for the person asking."""
+
+
+OPTIMIZE_FAILED = "We could not work out a mix right now."
+
+
 def aligned_price_matrix(tickers: list, lookback_days: int = 730) -> pd.DataFrame:
     """Daily closes on the dates when every holding has a price."""
     wide = load_close_panel(tickers, lookback_days)
     if len(tickers) < 2:
-        raise ValueError("Need at least 2 holdings to optimize")
+        raise Refused("To compare a mix you need shares in at least 2 companies")
     for t in tickers:
         real = int(wide[t].count()) if t in wide.columns else 0
         if real < MIN_BARS:
-            raise ValueError(f"Not enough price history for {t}: {real} days, need {MIN_BARS}")
+            raise Refused(f"We need {MIN_BARS} days of past prices for {plain_ticker(t)}, and have {real}.")
         last = wide[t].last_valid_index().date()
         if (market_date() - last).days > MAX_STALE_DAYS:
-            raise ValueError(
-                f"Prices for {t} stop on {last}, more than {MAX_STALE_DAYS} days behind the market date")
+            raise Refused(f"Our prices for {plain_ticker(t)} stop on {last}, too long ago to compare.")
     prices = wide[tickers].ffill(limit=MAX_FILL_DAYS).dropna()
     if len(prices) < MIN_BARS:
-        raise ValueError(
-            f"The holdings {', '.join(tickers)} share only {len(prices)} days of prices, need {MIN_BARS}")
+        raise Refused(
+            f"Your shares have prices on only {len(prices)} of the same days, and we need {MIN_BARS}.")
     return prices
 
 
@@ -290,10 +300,8 @@ def optimize():
         return jsonify({"optimizedPortfolio": [], "mode": "no_holdings"})
 
     if not db_engine:
-        return jsonify({
-            "error": "ml-service has no DATABASE_URL — cannot load price history.",
-            "optimizedPortfolio": [],
-        }), 503
+        logger.error("Optimize failed: ml-service has no DATABASE_URL, cannot load price history")
+        return jsonify({"error": OPTIMIZE_FAILED, "optimizedPortfolio": []}), 503
 
     current_alloc = {}  # one entry per ticker: a repeated holding adds to its share
     for h in holdings:
@@ -333,7 +341,7 @@ def optimize():
             cur = current_alloc.get(t, 0.0)
             diff = target - cur
             action = "BUY" if diff > 2 else ("SELL" if diff < -2 else "HOLD")
-            short = t.replace(".NS", "").replace(".BO", "")
+            short = plain_ticker(t)
             ann_ret = float(mu[t]) if t in mu.index else 0.0
             ann_vol = float(np.sqrt(S.loc[t, t])) if t in S.index else 0.0
 
@@ -361,12 +369,12 @@ def optimize():
             },
         })
 
-    except ValueError as e:
-        logger.warning("Optimize validation failed: %s", e)
+    except Refused as e:
+        logger.warning("Optimize refused: %s", e)
         return jsonify({"error": str(e), "optimizedPortfolio": []}), 422
     except Exception as e:
         logger.error("Optimize failed: %s", e, exc_info=True)
-        return jsonify({"error": str(e), "optimizedPortfolio": []}), 500
+        return jsonify({"error": OPTIMIZE_FAILED, "optimizedPortfolio": []}), 500
 
 
 @app.route("/sentiment-batch", methods=["POST"])

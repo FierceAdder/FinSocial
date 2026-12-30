@@ -3,6 +3,7 @@ import apiClient from '../api/client';
 import PageState from '../components/PageState';
 import ReplayRound from '../components/ReplayRound';
 import ReplayRecord from '../components/ReplayRecord';
+import Term from '../components/Term';
 import './replayPage.css';
 
 const NAME = { UP: 'Up', FLAT: 'Flat', DOWN: 'Down' };
@@ -137,7 +138,7 @@ export default function Replay() {
   return (
     <div className="page fade-in replay-page">
       <header className="replay-page-head">
-        <h1 className="page-title">Blind Replay</h1>
+        <h1 className="page-title"><Term id="blind-replay">Blind Replay</Term></h1>
         <p>Read 90 days of a chart, call the next 5, then see which company it was.</p>
       </header>
 
