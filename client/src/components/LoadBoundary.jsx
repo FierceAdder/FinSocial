@@ -1,18 +1,30 @@
 import { Component } from 'react';
 
-/** Catches a page chunk that no longer exists after a new deploy; reloading fetches the new build. */
-export default class LoadBoundary extends Component {
-  state = { failed: false };
+// How Chrome, Firefox, Safari and Vite word a page chunk that could not be loaded.
+const CHUNK_ERROR = /dynamically imported module|module script|preload CSS|JavaScript MIME type/i;
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+export default class LoadBoundary extends Component {
+  state = { error: null };
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    // prevState guard: the navigation that threw must not clear its own error.
+    if (prevState.error && prevProps.resetKey !== this.props.resetKey) this.setState({ error: null });
   }
 
   render() {
-    if (!this.state.failed) return this.props.children;
+    const { error } = this.state;
+    if (!error) return this.props.children;
     return (
       <div role="alert" style={{ padding: 48, textAlign: 'center', color: 'var(--text)' }}>
-        <p style={{ marginBottom: 16 }}>This page did not load. The app may have just been updated.</p>
+        <p style={{ marginBottom: 16 }}>
+          {CHUNK_ERROR.test(error.message)
+            ? 'This page did not load. The app may have just been updated.'
+            : 'Something went wrong on this page.'}
+        </p>
         <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
       </div>
     );

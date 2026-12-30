@@ -15,6 +15,8 @@ const apiClient = axios.create({
 const SLOW_MS = 4000;
 const AWAKE_MS = 10 * 60 * 1000; // the host sleeps after 15 idle minutes, so a recent answer means it is up
 let lastAnswerAt = -Infinity;
+const pending = new Set(); // in-flight requests that may show the notice
+const awake = () => Date.now() - lastAnswerAt < AWAKE_MS;
 
 const notice = document.createElement('div');
 notice.className = 'wake-notice';
@@ -23,17 +25,19 @@ notice.setAttribute('aria-live', 'polite');
 document.body.appendChild(notice); // empty until needed, so screen readers announce the text when it appears
 
 function startSlowTimer(config) {
-  if (config.url === '/health' || Date.now() - lastAnswerAt < AWAKE_MS) return;
+  if (config.url === '/health' || awake()) return;
   if (!config.headers.Authorization && !isAuthAttempt(config)) return;
+  pending.add(config);
   config.slowTimer = setTimeout(() => {
-    notice.textContent = 'The server is waking up. This can take up to a minute.';
+    if (!awake()) notice.textContent = 'The server is waking up. This can take up to a minute.';
   }, SLOW_MS);
 }
 
 function settle(config, answered) {
   clearTimeout(config?.slowTimer);
+  pending.delete(config);
   if (answered) lastAnswerAt = Date.now();
-  notice.textContent = '';
+  if (answered || !pending.size) notice.textContent = '';
 }
 
 /** Fire and forget, so a sleeping server starts waking before the visitor signs in. */

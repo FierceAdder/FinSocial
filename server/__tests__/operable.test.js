@@ -82,14 +82,33 @@ describe('seed', () => {
 });
 
 describe('boot migration', () => {
-  const { prepareStep } = require('../prisma/migrate');
-  const app = ['User', 'Stock'];
+  const { prepareStep, baselineColumns } = require('../prisma/migrate');
+  const baseline = { User: ['id', 'lastSeenAt'], Stock: ['id'] };
+  const full = { User: ['id', 'lastSeenAt', 'extra'], Stock: ['id'] };
+  const step = (tables, historyRows = 0) => prepareStep({ tables, historyRows }, baseline);
 
   it('records the baseline only for a database that has the app tables and no history', () => {
-    expect(prepareStep(['User', 'Stock', 'langchain_pg_embedding'], app)).toBe('record');
-    expect(prepareStep(['User', 'Stock', '_prisma_migrations'], app)).toBeNull();
-    expect(prepareStep([], app)).toBeNull();
-    expect(prepareStep(['langchain_pg_embedding'], app)).toBe('create');
-    expect(() => prepareStep(['User'], app)).toThrow('missing: Stock');
+    expect(step({ ...full, langchain_pg_embedding: ['id'] })).toBe('record');
+    expect(step({ ...full, _prisma_migrations: ['id'] }, 2)).toBeNull();
+    expect(step({})).toBeNull();
+    expect(step({ langchain_pg_embedding: ['id'] })).toBe('create');
+    expect(() => step({ User: full.User })).toThrow('missing: Stock');
+  });
+
+  it('stops when a column the baseline creates is missing', () => {
+    expect(() => step({ User: ['id'], Stock: ['id'] })).toThrow('missing columns (User.lastSeenAt)');
+  });
+
+  it('treats an empty history table as no history', () => {
+    expect(step({ ...full, _prisma_migrations: ['id'] })).toBe('record');
+    expect(step({ _prisma_migrations: ['id'] })).toBeNull();
+  });
+
+  it('reads tables and columns from the real baseline', () => {
+    const sql = require('fs').readFileSync(path.join(__dirname, '../prisma/migrations/20261230000000_baseline/migration.sql'), 'utf8');
+    const real = baselineColumns(sql);
+    expect(Object.keys(real)).toHaveLength(21);
+    expect(real.User).toContain('lastSeenAt');
+    expect(Object.values(real).flat()).not.toContain('User_pkey');
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useStore from './store';
 import { disconnectSocket } from './hooks/useSocket';
 import LoadBoundary from './components/LoadBoundary';
@@ -23,6 +23,11 @@ const ProtectedRoute = ({ children }) => {
   return isAuthenticated ? children : <Navigate to="/" replace />;
 };
 
+// A new route clears the error screen, so Back works.
+function RouteBoundary({ children }) {
+  return <LoadBoundary resetKey={useLocation().pathname}>{children}</LoadBoundary>;
+}
+
 function App() {
   const isAuthenticated = useStore((s) => s.isAuthenticated);
   const setUnreadCount = useStore((s) => s.setUnreadCount);
@@ -39,7 +44,7 @@ function App() {
 
   return (
     <BrowserRouter>
-      <LoadBoundary>
+      <RouteBoundary>
         <Suspense fallback={<div role="status" style={{ padding: 48, color: 'var(--text2)', textAlign: 'center' }}>Loading…</div>}>
           <Routes>
             <Route path="/" element={<Landing />} />
@@ -67,7 +72,7 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-      </LoadBoundary>
+      </RouteBoundary>
     </BrowserRouter>
   );
 }
