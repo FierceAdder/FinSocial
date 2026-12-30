@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState } from 'react';
+import ReplayChart from './ReplayChart';
+import './replay.css';
+
+const CALLS = [
+  { direction: 'UP', label: 'Up', rule: 'rises more than 1.5%' },
+  { direction: 'FLAT', label: 'Flat', rule: 'moves 1.5% or less' },
+  { direction: 'DOWN', label: 'Down', rule: 'falls more than 1.5%' },
+];
+const NAME = { UP: 'Up', FLAT: 'Flat', DOWN: 'Down' };
+
+function resultText({ returnPct, outcome, direction, correct }) {
+  const size = `${Math.abs(returnPct).toFixed(1)}%`;
+  const moved = outcome === 'UP' ? `rose ${size}`
+    : outcome === 'DOWN' ? `fell ${size}`
+      : `stayed flat (${returnPct > 0 ? '+' : returnPct < 0 ? '-' : ''}${size})`;
+  return correct
+    ? { heading: `You called it: the price ${moved}`, sentence: `You said ${NAME[direction]}, and that is what happened.` }
+    : {
+      heading: `Not this one: the price ${moved}`,
+      sentence: `You said ${NAME[direction]}; the answer was ${NAME[outcome]}. Five days is hard to call, and a miss here costs you nothing.`,
+    };
+}
+
+function Crowd({ crowd, outcome }) {
+  if (crowd.n < 5) {
+    return (
+      <p>
+        {crowd.n === 1 ? 'You are the first person to play this chart.' : `${crowd.n} people have played this chart, including you.`}
+        {' '}The split between Up, Flat and Down shows once 5 people have played.
+      </p>
+    );
+  }
+  return (
+    <div>
+      <p>What {crowd.n} players said</p>
+      <ul className="replay-crowd">
+        {CALLS.map(({ direction, label }) => {
+          const share = crowd[direction.toLowerCase()] / crowd.n;
+          return (
+            <li key={direction} className={direction === outcome ? 'is-answer' : undefined}>
+              <span>{label}</span>
+              <span className="replay-track"><span style={{ transform: `scaleX(${share})` }} /></span>
+              <span>{Math.round(share * 100)}%</span>
+              {direction === outcome && <span className="replay-sr">, the answer</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Round({ round, onCall, reveal, onNext, busy, error }) {
+  const [choice, setChoice] = useState(null);
+  const [reason, setReason] = useState('');
+  const headingRef = useRef(null);
+  const revealed = Boolean(reveal);
+  const result = revealed ? resultText(reveal) : null;
+
+  const call = (direction) => {
+    if (busy || revealed) return;
+    setChoice(direction);
+    onCall({ direction, reason: reason.trim() || null });
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const picked = CALLS[['1', '2', '3'].indexOf(e.key)];
+      if (picked) call(picked.direction);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // The result takes the place of the buttons, so it is already on screen: do not scroll away from the chart.
+  useEffect(() => {
+    if (revealed) headingRef.current.focus({ preventScroll: true });
+  }, [revealed]);
+
+  return (
+    <section className="replay">
+      <header>
+        <h2>What happens over the next 5 trading days?</h2>
+        <p>This is a real Indian company&rsquo;s share price, with the name and dates hidden.</p>
+      </header>
+
+      <ReplayChart bars={round.bars} outcomeBars={reveal?.outcomeBars} revealed={revealed} />
+
+      <p className="replay-sr" role="status" aria-live="polite">
+        {result ? `${result.heading}. ${result.sentence}` : busy ? 'Sending your call' : ''}
+      </p>
+
+      {!revealed ? (
+        <div>
+          <label className="replay-reason">
+            <span>Why do you think so? (optional)</span>
+            <textarea
+              rows={2}
+              maxLength={280}
+              value={reason}
+              readOnly={busy}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="For example: it has been climbing for a month"
+            />
+          </label>
+          <div className="replay-calls">
+            {CALLS.map(({ direction, label, rule }, i) => (
+              <button
+                key={direction}
+                type="button"
+                className="replay-call"
+                aria-pressed={choice === direction}
+                aria-disabled={busy || undefined}
+                aria-keyshortcuts={String(i + 1)}
+                onClick={() => call(direction)}
+              >
+                <strong>{label}</strong>
+                <span>{rule}</span>
+              </button>
+            ))}
+          </div>
+          {error ? (
+            <div className="replay-error" role="alert">
+              <span>{error}</span>
+              {choice && (
+                <button type="button" className="btn" disabled={busy} onClick={() => call(choice)}>
+                  Try {NAME[choice]} again
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="replay-hint">
+              {busy ? 'Sending your call…' : <span className="replay-keys">You can also press 1, 2 or 3.</span>}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="replay-reveal">
+          <div className="replay-result">
+            <h3 ref={headingRef} tabIndex={-1}>{result.heading}</h3>
+            <p>{result.sentence}</p>
+          </div>
+          <div className="replay-details">
+            <div>
+              <p className="replay-name">
+                {reveal.name} <span>{reveal.ticker.replace(/\.(NS|BO)$/, '')}, {reveal.sector}</span>
+              </p>
+              <p>
+                The chart stopped on{' '}
+                {new Date(reveal.cutDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.
+              </p>
+            </div>
+            {reason.trim() && (
+              <div>
+                <p>Your reason</p>
+                <blockquote>{reason.trim()}</blockquote>
+              </div>
+            )}
+            {reveal.crowd && <Crowd crowd={reveal.crowd} outcome={reveal.outcome} />}
+            {reveal.model && (
+              <p>
+                Our computer model guessed {NAME[reveal.model.direction]}. It was {reveal.model.correct ? 'right' : 'wrong'}.
+              </p>
+            )}
+            {onNext && <button type="button" className="btn btn-primary replay-next" onClick={onNext}>Next chart</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Keyed by round so the choice and reason never carry over to the next chart.
+export default function ReplayRound(props) {
+  return <Round key={props.round.id} {...props} />;
+}
