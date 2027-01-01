@@ -7,4 +7,5 @@ scikit-learn==1.4.2
 psycopg2-binary==2.9.9
 SQLAlchemy==2.0.30
 scipy==1.13.1
+PyPortfolioOpt==1.5.5
 pytest
