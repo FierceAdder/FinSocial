@@ -3,11 +3,9 @@ Flask==3.0.3
 python-dotenv==1.0.1
 pandas==2.2.2
 numpy==1.26.4
-xgboost==2.0.3
 scikit-learn==1.4.2
-yfinance==0.2.37
-joblib==1.4.0
 psycopg2-binary==2.9.9
 SQLAlchemy==2.0.30
 scipy==1.13.1
+PyPortfolioOpt==1.5.5
 pytest

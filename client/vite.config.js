@@ -20,8 +20,6 @@ export default defineConfig(({ mode }) => {
   server: {
     proxy: {
       '/api': { target: backend, changeOrigin: true },
-      '/ml': { target: backend, changeOrigin: true },
-      '/ai': { target: backend, changeOrigin: true },
       '/socket.io': { target: backend, changeOrigin: true, ws: true },
     }
   },

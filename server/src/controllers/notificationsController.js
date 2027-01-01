@@ -1,10 +1,17 @@
+const { Prisma } = require('@prisma/client');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
+
+// Signal alerts from the previous model ("BUY Signal: ...") have no payload. They are kept, not shown.
+const shownTo = (userId) => ({
+  userId,
+  OR: [{ type: { not: 'signal_alert' } }, { payload: { not: Prisma.DbNull } }],
+});
 
 exports.getNotifications = async (req, res) => {
   try {
     const notifications = await prisma.notification.findMany({
-      where: { userId: req.user.userId },
+      where: shownTo(req.user.userId),
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -47,7 +54,7 @@ exports.markAllRead = async (req, res) => {
 exports.getUnreadCount = async (req, res) => {
   try {
     const count = await prisma.notification.count({
-      where: { userId: req.user.userId, readAt: null }
+      where: { ...shownTo(req.user.userId), readAt: null }
     });
     res.json({ count });
   } catch (error) {

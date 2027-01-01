@@ -1,8 +1,8 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
+const { holdingPrice } = require('../utils/userStats');
 const logger = require('../utils/logger');
 
-const { mlBaseUrl } = require('../utils/serviceUrls');
+const { mlBaseUrl, internalPost } = require('../utils/serviceUrls');
 const ML_URL = mlBaseUrl();
 
 exports.getPortfolio = async (req, res) => {
@@ -27,10 +27,13 @@ exports.getPortfolio = async (req, res) => {
     const enriched = holdings
       .filter((h) => h.stock)
       .map((h) => {
-        const pnl = (h.stock.price - h.averageCost) * h.totalQuantity;
-        const pnlPct = h.averageCost > 0
-          ? ((h.stock.price - h.averageCost) / h.averageCost) * 100
-          : 0;
+        // With no price the holding counts at cost in the totals, and shows no price or profit.
+        const price = holdingPrice(h);
+        const hasPrice = h.stock.price > 0;
+        const pnl = hasPrice ? (price - h.averageCost) * h.totalQuantity : null;
+        const pnlPct = hasPrice && h.averageCost > 0
+          ? ((price - h.averageCost) / h.averageCost) * 100
+          : hasPrice ? 0 : null;
         return {
           id: h.id,
           ticker: h.stock.ticker,
@@ -39,8 +42,8 @@ exports.getPortfolio = async (req, res) => {
           sector: h.stock.sector,
           qty: h.totalQuantity,
           avg: h.averageCost,
-          ltp: h.stock.price,
-          currentValue: h.totalQuantity * h.stock.price,
+          ltp: hasPrice ? price : null,
+          currentValue: h.totalQuantity * price,
           pnl,
           pnlPct,
           stockId: h.stockId,
@@ -48,7 +51,7 @@ exports.getPortfolio = async (req, res) => {
       });
 
     const totalValue = enriched.reduce((sum, h) => sum + h.currentValue, 0);
-    const totalPnl = enriched.reduce((sum, h) => sum + h.pnl, 0);
+    const totalPnl = enriched.reduce((sum, h) => sum + (h.pnl ?? 0), 0);
 
     res.json({
       balance: user.virtualBalance,
@@ -76,26 +79,23 @@ exports.optimizePortfolio = async (req, res) => {
       return res.json({ optimizedPortfolio: [], mode: 'no_holdings' });
     }
 
-    const totalValue = holdings.reduce((sum, h) => sum + h.totalQuantity * h.stock.price, 0);
+    const totalValue = holdings.reduce((sum, h) => sum + h.totalQuantity * holdingPrice(h), 0);
     const holdingsForML = holdings.map((h) => ({
       ticker: h.stock.ticker,
-      currentAlloc: totalValue > 0 ? (h.totalQuantity * h.stock.price / totalValue) * 100 : 0,
+      currentAlloc: totalValue > 0 ? (h.totalQuantity * holdingPrice(h) / totalValue) * 100 : 0,
     }));
 
-    const mlResponse = await axios.post(
+    const mlResponse = await internalPost(
       `${ML_URL}/optimize`,
       { holdings: holdingsForML },
       { timeout: 120000 },
     );
 
-    if (mlResponse.status >= 400) {
-      return res.status(mlResponse.status).json(mlResponse.data);
-    }
     res.json(mlResponse.data);
   } catch (error) {
-    const status = error.response?.status || 500;
-    const payload = error.response?.data || { error: 'Optimization service unavailable' };
-    logger.error('optimizePortfolio error', { error: error.message, status, payload });
-    res.status(status).json(payload);
+    const { status, data } = error.response || {};
+    logger.error('optimizePortfolio error', { error: error.message, status, payload: data });
+    if (status === 422) return res.status(422).json(data);
+    res.status(500).json({ error: 'We could not work out a mix right now.' });
   }
 };

@@ -1,5 +1,5 @@
 import useStore from '../store';
-import { disconnectSocket } from './useSocket';
+import { disconnectSocket } from './socketState';
 
 /** Clear session and return to the marketing landing page (`/`). */
 export function logoutAndGoLanding() {

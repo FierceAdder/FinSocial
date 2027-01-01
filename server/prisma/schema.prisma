@@ -26,6 +26,13 @@ model User {
   notificationToken String?
   lastSeenAt        DateTime?
   createdAt         DateTime           @default(now())
+  firstStepsDismissedAt DateTime?
+  // Blind Replay: the round served and not yet called, so a refresh cannot skip it.
+  pendingRoundId    String?
+  pendingRound      ReplayRound?       @relation(fields: [pendingRoundId], references: [id], onDelete: SetNull)
+  roundCalls        RoundCall[]
+  communityCalls    CommunityCall[]
+  callBackings      CallBacking[]
 
   trades          Trade[]
   holdings        PortfolioHolding[]
@@ -40,6 +47,9 @@ model User {
   following       Follow[]           @relation("Follower")
   followers       Follow[]           @relation("Following")
   feedEvents      FeedEvent[]
+  feedReactions   FeedReaction[]
+  feedComments    FeedComment[]
+  tickerFollows   TickerFollow[]
   leaderboardSnaps LeaderboardSnapshot[]
 }
 
@@ -67,6 +77,10 @@ model Stock {
   signals        Signal[]
   watchlistItems WatchlistItem[]
   priceAlerts    PriceAlert[]
+  replayRounds   ReplayRound[]
+  communityCalls CommunityCall[]
+  oosPredictions OosPrediction[]
+  followers      TickerFollow[]
 }
 
 model StockHistory {
@@ -99,6 +113,7 @@ model Trade {
   timestamp      DateTime @default(now())
 
   @@index([userId, timestamp])
+  @@index([stockId])
 }
 
 model PortfolioHolding {
@@ -130,17 +145,22 @@ model Signal {
   id             String   @id @default(uuid())
   stockId        String
   stock          Stock    @relation(fields: [stockId], references: [id])
-  verdict        String   // BUY | SELL | HOLD
-  confidence     Int      // 0-100 composite (70% ML + 30% community)
+  verdict        String   // the model's direction call: UP | FLAT | DOWN (NONE when source is no_signal)
+  confidence     Int      // the model's probability for that call, 0-100. Votes never change it.
   reasoning      String
   rsi            Float?
   macd           Float?
-  buyProb        Float?   // 3-class model: P(BUY)
-  holdProb       Float?   // 3-class model: P(HOLD)
-  sellProb       Float?   // 3-class model: P(SELL)
-  communityScore Int?     // 0-100: (bullish_votes / total_votes) × 100
+  buyProb        Float?   // direction model: P(up)
+  holdProb       Float?   // direction model: P(flat)
+  sellProb       Float?   // direction model: P(down)
+  expectedSwing  Float?   // percent, over 5 trading days
+  usualSwing     Float?   // percent, the same measure over this stock's past
+  swingLevel     String?  // calm | usual | wild
+  asOf           DateTime? // date of the last price used
+  modelVersion   String?
+  communityScore Int?     // 0-100 share of bullish votes, null without votes. Shown on its own.
   sentimentTotal Int?     // raw vote count for transparency
-  source         String   @default("ml") // ml | community
+  source         String   @default("ml") // model | no_signal; any other value is an old row and is not shown
   createdAt      DateTime @default(now())
 
   @@index([stockId, createdAt])
@@ -171,6 +191,8 @@ model ForumAnswer {
   votes      Int           @default(0)
   isAccepted Boolean       @default(false)
   createdAt  DateTime      @default(now())
+
+  @@index([questionId])
 }
 
 model ForumVote {
@@ -206,6 +228,9 @@ model ChatMessage {
   timestamp DateTime     @default(now())
   pollId    String?
   poll      TribePoll?   @relation(fields: [pollId], references: [id], onDelete: SetNull)
+  // A Blind Replay round started in this room; clients get the id only.
+  roundId   String?
+  round     ReplayRound? @relation(fields: [roundId], references: [id], onDelete: SetNull)
 
   @@index([channelId, timestamp])
 }
@@ -243,8 +268,49 @@ model FeedEvent {
   payload   Json
   isPublic  Boolean  @default(true)
   createdAt DateTime @default(now())
+  // The stock's displayTicker, as in payload.ticker.
+  ticker    String?
+
+  reactions FeedReaction[]
+  comments  FeedComment[]
 
   @@index([createdAt])
+  @@index([ticker, createdAt])
+}
+
+model FeedReaction {
+  id        String    @id @default(uuid())
+  eventId   String
+  event     FeedEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // agree | curious | cautious
+  createdAt DateTime  @default(now())
+
+  @@unique([eventId, userId])
+}
+
+model FeedComment {
+  id        String    @id @default(uuid())
+  eventId   String
+  event     FeedEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String // at most 500 characters
+  createdAt DateTime  @default(now())
+
+  @@index([eventId, createdAt])
+}
+
+model TickerFollow {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockId   String
+  stock     Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, stockId])
 }
 
 model Notification {
@@ -270,6 +336,7 @@ model Follow {
   createdAt   DateTime @default(now())
 
   @@unique([followerId, followingId])
+  @@index([followingId])
 }
 
 model WatchlistItem {
@@ -281,6 +348,7 @@ model WatchlistItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, stockId])
+  @@index([stockId])
 }
 
 model PriceAlert {
@@ -324,11 +392,101 @@ model LeaderboardSnapshot {
   user       User     @relation(fields: [userId], references: [id])
   period     String   // weekly | monthly | alltime
   rank       Int
-  returnsPct Float
-  tradeCount Int
-  winRate    Float
-  portfolioValue Float
+  // Blind Replay standings. Null on rows left from the old return-based board.
+  calls      Int?
+  correct    Int?
+  hitRate    Float?
+  baseline   Float?
+  low        Float?
+  // From the return-based board; kept for their data, no longer written.
+  returnsPct Float?
+  tradeCount Int?
+  winRate    Float?
+  portfolioValue Float?
   computedAt DateTime @default(now())
 
   @@index([period, rank])
+}
+
+model ReplayRound {
+  id          String   @id @default(uuid())
+  stockId     String
+  stock       Stock    @relation(fields: [stockId], references: [id])
+  cutDate     DateTime
+  bars        Json
+  outcomeBars Json
+  returnPct   Float
+  outcome     String // UP | FLAT | DOWN
+  createdAt   DateTime @default(now())
+
+  calls      RoundCall[]
+  pendingFor User[]
+  messages   ChatMessage[]
+
+  @@unique([stockId, cutDate])
+}
+
+model RoundCall {
+  id        String      @id @default(uuid())
+  roundId   String
+  round     ReplayRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  direction String // UP | FLAT | DOWN
+  reason    String?
+  correct   Boolean
+  // The room whose card the call was made from; null for calls made elsewhere.
+  channelId String?
+  createdAt DateTime    @default(now())
+
+  @@unique([roundId, userId])
+  @@index([userId])
+}
+
+// Walk-forward predictions, written by ml-service/walk_forward.py (which supplies the id).
+model OosPrediction {
+  id           String   @id @default(uuid())
+  stockId      String
+  stock        Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  date         DateTime
+  sellProb     Float
+  holdProb     Float
+  buyProb      Float
+  modelVersion String
+
+  @@unique([stockId, date, modelVersion])
+}
+
+// A BUY or SELL call a person makes. At most one open call per user and stock: a partial unique
+// index in the migration's SQL holds that, because Prisma cannot describe one.
+model CommunityCall {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockId    String
+  stock      Stock    @relation(fields: [stockId], references: [id])
+  direction  String // BUY | SELL
+  reason     String
+  barDate    DateTime // newest stored bar when the call was made
+  entryPrice Float // its close
+  status     String   @default("open") // open | scored | void
+  returnPct  Float?
+  correct    Boolean?
+  createdAt  DateTime @default(now())
+
+  backings CallBacking[]
+
+  @@index([userId])
+  @@index([status, stockId])
+}
+
+model CallBacking {
+  id        String        @id @default(uuid())
+  callId    String
+  call      CommunityCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([callId, userId])
 }

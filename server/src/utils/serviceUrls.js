@@ -1,3 +1,5 @@
+const axios = require('axios');
+
 /** Base URLs for internal HTTP calls (Docker, local, or split HTTPS on Render, etc.). */
 
 function trimTrailingSlash(u) {
@@ -20,4 +22,11 @@ function genAiBaseUrl() {
   return `http://${host}:${port}`;
 }
 
-module.exports = { mlBaseUrl, genAiBaseUrl };
+/** POST to our ML or AI service with the shared key. Never use it for third parties. */
+function internalPost(url, data, config = {}) {
+  const key = process.env.INTERNAL_SERVICE_KEY?.trim();
+  if (!key) return axios.post(url, data, config);
+  return axios.post(url, data, { ...config, headers: { ...config.headers, 'X-Internal-Key': key } });
+}
+
+module.exports = { mlBaseUrl, genAiBaseUrl, internalPost };

@@ -1,11 +1,15 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { ensureTribeChannelsIfNeeded } = require('../utils/ensureTribeChannels');
 
-const { genAiBaseUrl } = require('../utils/serviceUrls');
-const { finbotKeywordFallback } = require('../utils/finbotFallback');
-const { isGenAiUnreachable, extractGenAiErrorReply } = require('../utils/genAiErrors');
+const { askFinbot, asBotMessage } = require('../services/finbotService');
+const { MAX_LENGTH } = require('../utils/chatMessage');
+const { createRound, crowdFor } = require('../services/roundService');
+
+const USER_ROUNDS_PER_HOUR = 3;
+const ROOM_ROUNDS_PER_HOUR = 6;
+const ROUND_GAP_MS = 3 * 60 * 1000;
+const MAX_REASONS = 50;
 
 exports.getChannels = async (req, res) => {
   try {
@@ -32,10 +36,10 @@ exports.getMessages = async (req, res) => {
         user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true, isVerified: true } },
         poll: true,
       },
-      orderBy: { timestamp: 'asc' },
+      orderBy: { timestamp: 'desc' },
       take: 200,
     });
-    res.json(messages);
+    res.json(messages.reverse().map((m) => (m.isBot ? asBotMessage(m) : m)));
   } catch (error) {
     logger.error('getMessages error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch messages' });
@@ -138,59 +142,108 @@ exports.getPolls = async (req, res) => {
   }
 };
 
-exports.finbotReply = async (req, res) => {
-  const { message, history } = req.body;
-  const trimmed = typeof message === 'string' ? message.trim() : '';
-  if (!trimmed) {
-    return res.status(400).json({ error: 'Message is required', reply: 'Please enter a message to send to FinBot.' });
+/** Why this person may not start a round in this room now, or null. */
+async function roundRefusal(channelId, userId) {
+  const now = Date.now();
+  const recent = { roundId: { not: null }, timestamp: { gte: new Date(now - 60 * 60 * 1000) } };
+  if (await prisma.chatMessage.findFirst({
+    where: { channelId, roundId: { not: null }, timestamp: { gt: new Date(now - ROUND_GAP_MS) } },
+    select: { id: true },
+  })) return 'A round was started here a few minutes ago. Play that one, or try again shortly.';
+  if (await prisma.chatMessage.count({ where: { ...recent, userId } }) >= USER_ROUNDS_PER_HOUR) {
+    return `You have started ${USER_ROUNDS_PER_HOUR} rounds in the last hour. Please try again later.`;
   }
+  if (await prisma.chatMessage.count({ where: { ...recent, channelId } }) >= ROOM_ROUNDS_PER_HOUR) {
+    return 'This room has had plenty of rounds in the last hour. Please try again later.';
+  }
+  return null;
+}
 
-  const genAiUrl = genAiBaseUrl();
-  const chatUrl = `${genAiUrl}/chat`;
-
+async function postRound(req, res) {
   try {
-    const response = await axios.post(
-      chatUrl,
-      { message: trimmed, history: Array.isArray(history) ? history : [] },
-      { timeout: 45000 },
-    );
-    const data = response.data;
-    if (data && typeof data.reply === 'string' && data.reply.trim()) {
-      return res.json({
-        reply: data.reply,
-        source: data.source || 'gemini',
-      });
-    }
-    logger.warn('finbotReply unexpected upstream payload', { keys: data ? Object.keys(data) : null });
-    return res.json({
-      reply: finbotKeywordFallback(trimmed),
-      source: 'fallback',
+    const { channelId } = req.params;
+    const { userId } = req.user;
+    const [channel, me] = await Promise.all([
+      prisma.tribeChannel.findUnique({ where: { id: channelId }, select: { id: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { pendingRoundId: true } }),
+    ]);
+    if (!me) return res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    if (!channel) return res.status(404).json({ error: 'Room not found' });
+    const refusal = await roundRefusal(channelId, userId);
+    if (refusal) return res.status(429).json({ error: refusal });
+
+    // A new chart first, so the room plays it together. The starter's pending round is left alone.
+    const round = await createRound(userId) || await prisma.replayRound.findFirst({
+      where: { id: { not: me.pendingRoundId ?? '' }, calls: { none: { userId } }, messages: { none: { channelId } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!round) return res.status(503).json({ error: 'No practice round is available right now. Please try again later.' });
+
+    const message = await prisma.chatMessage.create({
+      data: { channelId, userId, roundId: round.id, content: 'Started a Blind Replay round' },
+      include: {
+        user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true, isVerified: true } },
+      },
+    });
+    global.io?.to(channelId).emit('receive_message', message);
+    res.status(201).json({ message });
+  } catch (error) {
+    logger.error('startRound error', { error: error.message });
+    res.status(500).json({ error: 'Failed to start a round' });
+  }
+}
+
+// shortcut: one start at a time, so two clicks cannot both pass the limits. This holds for a single
+// server instance; use a database lock if core-api scales out.
+let starting = Promise.resolve();
+exports.startRound = (req, res) => {
+  starting = starting.then(() => postRound(req, res));
+  return starting;
+};
+
+/** The split and reasons of the calls made from this room's card, for someone who has called. */
+exports.getRoundCalls = async (req, res) => {
+  try {
+    const { channelId, roundId } = req.params;
+    const posted = await prisma.chatMessage.findFirst({ where: { channelId, roundId }, select: { id: true } });
+    if (!posted) return res.status(404).json({ error: 'That round was not started in this room.' });
+    const mine = await prisma.roundCall.findUnique({
+      where: { roundId_userId: { roundId, userId: req.user.userId } },
+    });
+    if (!mine) return res.status(403).json({ error: 'Make your call first to see what the room said.' });
+
+    const [split, rows] = await Promise.all([
+      crowdFor(roundId, channelId),
+      prisma.roundCall.findMany({
+        where: { roundId, channelId, reason: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_REASONS,
+        select: {
+          id: true, userId: true, direction: true, reason: true,
+          user: { select: { firstName: true, lastName: true, isVerified: true } },
+        },
+      }),
+    ]);
+    res.set('Cache-Control', 'no-store').json({
+      ...split,
+      countsMine: mine.channelId === channelId,
+      reasons: rows.reverse().map(({ userId, ...call }) => ({ ...call, isMe: userId === req.user.userId })),
     });
   } catch (error) {
-    const data = error.response?.data;
-    logger.error('finbotReply error', {
-      message: error.message,
-      code: error.code,
-      status: error.response?.status,
-      upstream: typeof data === 'string' ? data.slice(0, 300) : data,
-      genAiUrl: chatUrl,
-      genAiConfigured: Boolean(process.env.GEN_AI_SERVICE_URL),
-    });
-
-    if (isGenAiUnreachable(error)) {
-      const offlineHint = !process.env.GEN_AI_SERVICE_URL
-        ? ' On Render, set GEN_AI_SERVICE_URL on core-api to your public gen-ai URL. Locally, run gen-ai on port 5002 or set GEN_AI_SERVICE_URL.'
-        : '';
-      return res.json({
-        reply: finbotKeywordFallback(trimmed) + offlineHint,
-        source: 'fallback',
-      });
-    }
-
-    const reply = extractGenAiErrorReply(
-      error,
-      'FinBot AI error. Check gen-ai /health (llm_ready, gemini_key_configured) and GEMINI_API_KEY on the gen-ai service.',
-    );
-    return res.json({ reply, source: 'error' });
+    logger.error('getRoundCalls error', { error: error.message });
+    res.status(500).json({ error: 'Failed to fetch the room\'s calls' });
   }
+};
+
+exports.finbotReply = async (req, res) => {
+  const { message, history } = req.body || {};
+  const trimmed = typeof message === 'string' ? message.trim() : '';
+  if (!trimmed) return res.status(400).json({ error: 'Please enter a message for FinBot.' });
+  if (trimmed.length > MAX_LENGTH) {
+    return res.status(400).json({ error: `Please keep your message to ${MAX_LENGTH} characters or fewer.` });
+  }
+
+  const { reply, source, error } = await askFinbot({ message: trimmed, history });
+  if (!reply) return res.status(503).json({ error });
+  res.json({ reply, source });
 };

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from './Sidebar';
 import FinBot from './FinBot';
 import NotificationPanel from './NotificationPanel';
+import MarketDate from './MarketDate';
+import Logo from './Logo';
 import { Menu, Bell } from 'lucide-react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import useStore from '../store';
 import { useSocket } from '../hooks/useSocket';
 
@@ -11,6 +13,35 @@ const Layout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const { incrementUnread, unreadCount } = useStore();
+  const menuButtonRef = useRef(null);
+  const { key: locationKey } = useLocation();
+  const [seenKey, setSeenKey] = useState(locationKey);
+
+  // Any navigation closes the menu and the notification panel.
+  if (locationKey !== seenKey) {
+    setSeenKey(locationKey);
+    setIsMobileMenuOpen(false);
+    setIsNotifOpen(false);
+  }
+
+  // Opening the menu moves focus into it; however it closes, focus goes back to its button.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const button = menuButtonRef.current;
+    document.querySelector('#sidebar .nav-item')?.focus();
+    return () => button?.focus();
+  }, [isMobileMenuOpen]);
+
+  useEffect(() => {
+    // With the panel open above the menu, Escape belongs to the panel.
+    if (!isMobileMenuOpen || isNotifOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setIsMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isMobileMenuOpen, isNotifOpen]);
 
   // Connect socket and listen for real-time events
   useSocket({
@@ -29,18 +60,21 @@ const Layout = () => {
       {/* Mobile Header */}
       <header className="mobile-header" id="mobileHeader">
         <button
+          ref={menuButtonRef}
           className="mob-menu-btn"
           aria-label="Open menu"
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="sidebar"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         >
           <Menu />
         </button>
+        <div className="mobile-brand">
         <div className="logo">
-          <svg viewBox="0 0 28 28" fill="none" width="28" height="28">
-            <rect width="28" height="28" rx="6" fill="#111"/>
-            <path d="M7 20V12l5-4v12M16 20V8l5-4v16" stroke="#fff" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
+          <Logo />
           <span>FinSocial</span>
+        </div>
+        <MarketDate />
         </div>
         <button className="notif-bell" onClick={() => setIsNotifOpen(!isNotifOpen)} aria-label="Notifications">
           <Bell size={18} />

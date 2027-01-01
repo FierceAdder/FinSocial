@@ -1,23 +1,76 @@
-# FinSocial — Community-Driven Virtual Brokerage
+# FinSocial
 
-FinSocial is a demo-ready social paper-trading platform for the Indian market (NSE/BSE). Users trade with virtual money, follow ML signals, chat in Tribe rooms, ask questions on the forum, and get help from FinBot — with real-time updates over WebSockets.
+**Practise investing in Indian shares, with pretend money and other people.** You guess what a real share did next before you are told its name, and the app scores you honestly against the laziest possible strategy.
 
-The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools → Voices → FAQ → Start), a 3D candlestick hero scene, and a glass presentation deck with a curved timeline progress rail.
+Built for the Fidelity Hackathon 2026 (community-driven virtual brokerage).
 
-## Live demo
+**Hosted version:** https://fin-social-eight.vercel.app (it runs what was last merged to `main`, and a free host can take a minute to wake)
 
+![The landing page with a playable round](docs/images/landing.png)
 
-**Web app (Vercel)** | https://fin-social-eight.vercel.app
+## Blind Replay
 
+Most paper-trading apps reward luck in a rising market. Blind Replay takes that away:
+
+1. You see 90 days of a real share's chart. The name and dates are hidden.
+2. You call the next 5 trading days: up, flat or down (flat is a move of 1.5% or less).
+3. The name, the result, other players' calls and the computer model's call are revealed.
+
+Your score appears after 20 calls, always beside what you would have scored by giving the most common answer every time. A Mentor badge needs 100 calls and a result that luck is unlikely to explain. You can play on the landing page without an account.
+
+![A round after the reveal](docs/images/reveal.png)
+
+## The rest of the app
+
+| Part | What it does |
+|------|--------------|
+| **Dashboard** | Your practice money, the whole market in one coloured map, a price chart, the largest expected moves, and the community feed |
+| **Stocks** | 25 large Indian shares with charts, a 52-week range, votes, a watchlist and price alerts |
+| **Trading** | ₹10,00,000 of pretend money. Trades fill at the closing price of the market date |
+| **Portfolio** | What you hold, by type of business, and a comparison with a different mix |
+| **Signals** | People post BUY or SELL calls with a reason, and each is scored after 5 trading days. The model's figures are on a separate tab |
+| **Hindsight** | Pick a past date, make a pretend trade, then see what came next |
+| **Tribe rooms** | Live chat, polls, shared Blind Replay rounds, and FinBot when nobody has answered |
+| **Forum** | Questions, answers and votes |
+| **Plain words** | Tap an underlined word such as P&L or RSI for a one-sentence meaning |
+
+It has light and dark themes, works from 360 px wide, and turns its motion off for people who ask their device for less.
+
+![The dashboard in dark mode](docs/images/dashboard-dark.png)
+![Hindsight after a pretend trade](docs/images/hindsight.png)
+![Landing page and dashboard on a phone](docs/images/phone.png)
+
+## How good is the model?
+
+Tested year by year, 2020 to 2026, on 40,920 predictions about dates it had not been trained on (`ml-service/models/metrics.json`):
+
+| Question | Result | Plain meaning |
+|----------|--------|---------------|
+| Up, flat or down? | 39.8% right, against 37.3% for always giving the most common answer | A small edge, from spotting flat weeks |
+| Up or down only? | AUC 0.48 | No better than a coin toss, and the app says so |
+| How big a move? | R² 0.22 against the share's own average | Real skill. This is the figure the app leads with |
+| Does the move stay inside the expected size? | 62% of the time | The app says "about 6 times in 10" |
+
+Direction uses logistic regression and size uses ridge regression.
+
+## Known limits
+
+- **Prices run 31 days behind, on purpose.** Indian rules set a 30-day lag for educational use of price data.
+- **Blind Replay can be cheated.** Someone determined could match a chart to public price history. Community calls can be looked up the same way, so they do not count towards the Mentor badge.
+- **Pseudonyms are thin.** Trades in the feed carry a pseudonym, but a trade and a signed community call on the same share at the same time could be matched to one person.
+- **Past splits and bonus issues are not applied to holdings.** If a share splits after you buy it, your average cost is not adjusted.
+- **News is often empty.** The free news plan reaches back about as far as the 31-day lag.
+- **FinBot has not been tested against the live Gemini service.** Without a key it says it cannot answer.
+- **Scheduled jobs need Redis and an awake server.** On a sleeping free host, call results and signals wait for the next visit.
 
 ## Stack
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, React Three Fiber, Socket.IO client, Zustand |
+| **Frontend** | React 19, Vite, Tailwind CSS 4, **TradingView Lightweight Charts**, Recharts, Socket.IO client, Zustand |
 | **Core API** | Node.js **22+**, Express 5, Prisma 5, PostgreSQL + pgvector, Bull/Redis, Socket.IO |
-| **ML service** | Flask, XGBoost **v5** (3-class, 19 features, ±1.5% labels), ADX + Stochastic + ATR feature set |
-| **Gen-AI service** | FastAPI, Google Gemini, sentence-transformers (RAG over pgvector) |
+| **ML service** | Flask, logistic regression (direction) and ridge regression (expected swing), scikit-learn for training |
+| **Gen-AI service** | FastAPI, Google Gemini |
 | **Local infra** | Docker Compose, Nginx reverse proxy |
 | **Production** | Vercel (SPA), Render (API + ML + Gen-AI), managed Postgres + Redis |
 
@@ -26,10 +79,10 @@ The **landing page** uses a scroll-driven product tour (Hub → Flow → Tools �
 ```
 ├── client/           React SPA (Vercel) — landing, dashboard, Tribe, forum, charts
 ├── server/           Core API, Prisma, Bull workers, Socket.IO
-├── ml-service/       XGBoost inference + training
-├── gen-ai-service/   FinBot, RAG, news summaries
+├── ml-service/       Model inference + training
+├── gen-ai-service/   FinBot, news summaries
 ├── nginx/            Local gateway (:9999)
-├── docs/             ER diagram & user flows
+├── docs/             Deploy guide, ER diagram and user flows, images
 └── docker-compose.yml
 ```
 
@@ -54,9 +107,11 @@ Minimum for local Docker:
 | File | Required |
 |------|----------|
 | `server/.env` | `JWT_SECRET` (64+ random chars), `DATABASE_URL` is set by Compose |
-| `gen-ai-service/.env` | `GEMINI_API_KEY` for real FinBot replies (keyword fallback without it) |
+| `gen-ai-service/.env` | `GEMINI_API_KEY` for real FinBot replies (without it FinBot says it cannot answer) |
 
-Optional: `NEWSAPI_KEY`, `SENDGRID_API_KEY`, `ALPHAVANTAGE_API_KEY` on the server (enables live quotes + chart OHLC from Alpha Vantage when set; Yahoo/DB fallback otherwise).
+Optional: `NEWSAPI_KEY`, `SENDGRID_API_KEY` on the server.
+
+**The market runs 31 days behind.** Indian rules set a 30-day lag for educational use of price data, so the app never fetches, stores or shows a price newer than 31 days ago (IST). Daily bars come from Yahoo Finance at server start and at 01:00 IST.
 
 ### 2. Start the stack
 
@@ -72,7 +127,7 @@ First boot can take a few minutes (ML image may install NLP extras via `INSTALL_
 docker exec finsocial_core_api npm run seed
 ```
 
-Creates demo users, ~25 NSE stocks, Tribe channels, forum Q&A, sample signals, and leaderboard snapshots.
+Creates demo users, ~25 NSE stocks, Tribe channels, forum Q&A, and leaderboard snapshots. Signals come from the model at the first refresh.
 
 **Demo login:** `vikram@demo.com` / `Demo@1234` (Verified Trader)
 
@@ -92,86 +147,6 @@ Takes a few minutes for all tickers.
 |---------|-----|
 | **App (via Nginx)** | http://localhost:9999 |
 | **API** | http://localhost:9999/api |
-| **ML health** | http://localhost:9999/ml/health |
-| **Gen-AI health** | http://localhost:9999/ai/health |
-
----
-
-## Features
-
-### Landing & onboarding
-
-- **Hero** — 3D candlestick scene with parallax; value prop for NSE paper trading + community; stats marquee; scroll hint on the first viewport.
-- **Presentation deck (tablet/desktop)** — Six pinned slides (Hub, Flow, Tools, Voices, FAQ, Start) in one explore panel: left timeline with curved progress, right glass detail card. Wheel-driven scroll through slides.
-- **Mobile layout (≤768px)** — Same content as the deck, in a normal vertical scroll (hero → trust → feature sections → footer); no pinned deck or wheel capture.
-- **Trust strip** — Social proof pills before the product tour.
-
-### Trading & portfolio
-
-- **Virtual portfolio** — ₹10L starting balance; BUY/SELL at live or cached NSE prices (Yahoo Finance / optional Alpha Vantage).
-- **Watchlist** — Server-backed with localStorage fallback.
-- **Copy trading** — Mirror community trades from the feed.
-
-### Dashboard
-
-- **Market chart** — [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (`lightweight-charts`) with type switcher (candles, bars, line, area) and volume histogram; OHLC from Alpha Vantage when `ALPHAVANTAGE_API_KEY` is set (Yahoo/DB fallback). **1D** range polls every ~90s for the active ticker.
-- **Configurable symbol** — Pick any listed stock; choice is saved per user in `localStorage` and survives reload.
-- **Chart requests** — Dashboard chart fetches use `skipQuote=1` so reloads do not hammer live quote APIs.
-- **Signal board** — Random sample of 5 latest ML signals; **Generate signals** runs `/predict` for all stocks on demand.
-- **Active signals stat** — Counts **all** stocks’ latest signals (BUY / SELL / HOLD), not only the 5 on the board.
-- **Signal refresh** — One latest `Signal` row per stock (`deleteMany` then `create`); Socket.IO emits a single debounced `signals:refreshed` event (not per-stock storms).
-- **Trending strip** — Top movers; **market news** with manual refresh.
-- **Community feed & leaderboard** — Weekly / monthly / all-time; leaderboard rows link to user profiles (`userId`).
-
-### Client caching (stale-while-revalidate)
-
-- In-memory cache (~3 min TTL, per user) in `client/src/utils/appCache.js` for **Home**, **Stocks**, **Portfolio**, **Forum**, **Tribe**, and **Hindsight**.
-- Revisiting a page shows the last payload immediately while refreshing in the background.
-- Chart OHLC is shared per ticker across Home, Stocks, and Hindsight.
-- Cache clears on **logout**. See [client/README.md](client/README.md).
-
-### Auth & navigation
-
-- **Landing** (`/`) — Marketing site; unauthenticated users are sent here (not `/auth`) when opening protected routes.
-- **Sign-in / sign-up** — Show/hide password toggle; wrong credentials stay on the form (401 does not trigger a global logout redirect).
-- **Logout** — Clears session and returns to `/`.
-- **Deep links** — `/app/stocks?ticker=RELIANCE.NS` opens stock detail; profile holdings use the full API ticker; leaderboard opens `/app/profile/:userId`.
-
-### ML signals
-
-- **XGBoost v5 — 3-class classifier (SELL / HOLD / BUY)** trained on 10 years of NSE OHLCV history across 25 tickers (`ml_features.py`, `train_model.py`).
-- **19 scale-free features:** 1d/5d/10d/20d returns, lagged returns, ROC-10, volume ratio, 5d volume surge, RSI, Stochastic %K, MACD line/signal/histogram slope, ADX (trend strength), distance from SMA-20/50, Bollinger %B, BB width ratio, ATR ratio.
-- **Label thresholds:** BUY = 5-day forward return > **+1.5%**, SELL < **−1.5%**, HOLD otherwise. Wider band produces purer labels vs the original ±1%.
-- **Class-balanced training** via inverse-frequency sample weights — prevents majority-class collapse.
-- **Inference:** `buy_prob`, `hold_prob`, `sell_prob` (softmax outputs) exposed in every `/predict` response and stored in the `Signal` table (`buyProb`, `holdProb`, `sellProb` columns).
-- **UX bias:** A small configurable `ML_BUY_BIAS` (default `0.04`) nudges borderline 3-class decisions toward BUY; a confidence floor rejects sub-random BUYs (buy_prob < 0.333).
-- **Legacy bundles:** If the loaded pickle is an older **binary** model (`num_class: 2`), inference uses BUY > 0.52 / SELL < 0.42 / else HOLD with verdict-specific confidence scaling.
-- **Probability tooltip:** Hover any Signal badge in the Stocks table to see a live BUY / HOLD / SELL probability bar breakdown.
-- **Auto-refresh:** Bull cron every **5 minutes** (requires Redis + running workers).
-- **Manual refresh:** `POST /api/feed/signals/refresh` from the dashboard button.
-- **Retrain:** Not automatic; run `train_model.py` after `import-history` and redeploy ml-service.
-
-### Social & AI
-
-- **Profiles** — View any user at `/app/profile/:userId`; follow/unfollow; public holdings (ticker + display name).
-- **Leaderboard** — Weekly / monthly / all-time ranks; click a row to open that user’s profile.
-- **Holdings → Stocks** — Click a holding on a profile to open `/app/stocks?ticker=…` for that symbol.
-- **Tribe** — Real-time channels; polls (`/poll Buy/Sell/Hold TICKER?`); FinBot in-channel.
-- **Forum** — Voting, accepted answers; shows an empty/error state on API failure (no mock fallback data).
-- **FinBot** — Gemini + RAG; model chain (`gemini-3-flash-preview` → `gemini-3.1-flash-lite`); keyword fallback if all models fail.
-- **Sentiment** — Per-stock community votes; blended into stored signal confidence (70% ML / 30% community).
-- **Hindsight** — Replay a historical date and estimate P&amp;L.
-
-### Background jobs (core-api)
-
-| Job | Schedule |
-|-----|----------|
-| ML signal refresh | Every **5** minutes |
-| Leaderboard snapshot | Hourly |
-| News fetch | Every 30 minutes (+ once after startup) |
-| Stock quote refresh | Every **5** minutes (rotating batch, AV/Yahoo) |
-| Daily history upsert | Hourly (one symbol per run when AV key set) |
-| Daily AI stock pick | 9:00 AM IST |
 
 ---
 
@@ -183,9 +158,9 @@ Takes a few minutes for all tickers.
 Browser → Nginx :9999
   /api/       → core-api (Express)     ← Postgres, Redis
   /socket.io/ → core-api
-  /ml/        → ml-service (Flask)
-  /ai/        → gen-ai-service (FastAPI)
   /           → React static build
+
+core-api → ml-service (Flask), gen-ai-service (FastAPI)   (not exposed through Nginx)
 ```
 
 ### Production (split hosting)
@@ -212,7 +187,7 @@ More detail: [docs/DATABASE_ER_AND_USER_FLOW.md](docs/DATABASE_ER_AND_USER_FLOW.
 docker compose up postgres redis
 
 # Terminal 2 — API
-cd server && npm ci && npx prisma db push && npm run dev
+cd server && npm ci && node prisma/migrate.js && npm run dev
 
 # Terminal 3 — ML
 cd ml-service && pip install -r requirements.txt && python app.py
@@ -228,9 +203,9 @@ Point `client/.env` `VITE_DEV_BACKEND` at `http://localhost:5000` or the Nginx U
 
 ---
 
-## Retrain XGBoost
+## Retrain the models
 
-Uses real `StockHistory` from Postgres. The committed `ml-service/models/xgboost_stock_model.pkl` is used on Render’s slim image (no train at build).
+Uses real `StockHistory` from Postgres. The committed `ml-service/models/model.json` is what the service loads; nothing trains at build time.
 
 ```bash
 cd server
@@ -238,45 +213,46 @@ npm run seed
 npm run import-history
 
 cd ../ml-service
+pip install -r requirements.txt
 DATABASE_URL="postgresql://..." python3 train_model.py
 ```
 
-Redeploy **ml-service**. Check `GET /health` → `model_version: 5`, `model_loaded: true`. Predictions return `model_used: true` and include `buy_prob`, `hold_prob`, `sell_prob`.
-
-> **Note:** After retraining, run `POST /api/feed/signals/refresh` to populate the new `buyProb`/`holdProb`/`sellProb` columns on the latest Signal rows before the UI will display probability tooltips.
+This rewrites `models/model.json` and `models/metrics.json`. Redeploy **ml-service** and check `GET /health` for `model_loaded: true` and the new `model_version`.
 
 ---
 
 ## Testing & CI
 
-GitHub Actions on `main` / PRs: server Jest, client ESLint + Vitest, ML/Gen-AI health tests, optional Docker build.
+GitHub Actions on `main` / PRs: server Jest, client ESLint + Vitest, ML/Gen-AI pytest, optional Docker build.
 
 ```bash
 cd server && npm test
 cd client && npm run lint && npm test
-cd ml-service && pytest test_health.py -v
-cd gen-ai-service && pytest test_health.py -v
+cd ml-service && pytest -v
+cd gen-ai-service && pytest -v
 ```
 
 ---
 
 ## Production deployment
 
+**Merging to `main` deploys.** Upgrading a database made by an older version changes its data, and rolling back needs care. Follow [docs/DEPLOY.md](docs/DEPLOY.md) step by step; the notes below are only a summary.
+
 ### Render — core-api
 
 - **Build:** `cd server && npm ci && npx prisma generate`
-- **Start:** `cd server && sh entrypoint.sh` (`db push`, tribe channel bootstrap, then `node server.js`)
+- **Start:** `cd server && sh entrypoint.sh` (database migrations, tribe channel bootstrap, then `node server.js`; a failed migration stops the boot)
 - **Add-ons:** Postgres, Redis
 
 ### Render — ml-service
 
-- Uses `requirements-render.txt` and prebuilt `xgboost_stock_model.pkl` for **512MB** instances.
+- Uses `requirements-render.txt` and the committed `models/model.json` for **512MB** instances.
 - Set `DISABLE_FINBERT=1` (default in slim Dockerfile). Use `INSTALL_NLP=true` only on larger instances or local Compose.
 - Env: `DATABASE_URL`
 
 ### Render — gen-ai-service
 
-- Env: `DATABASE_URL`, `GEMINI_API_KEY`, optional `GEMINI_MODEL`
+- Env: `GEMINI_API_KEY`, optional `GEMINI_MODEL`
 
 ### Vercel — client
 
@@ -287,9 +263,9 @@ cd gen-ai-service && pytest test_health.py -v
 ### Post-deploy checklist
 
 1. Run **`npm run import-history`** against production DB (Render shell or one-off job).
-2. Optionally **`python train_model.py`** on ml-service, then redeploy ml-service.
+2. Run **`python ml-service/walk_forward.py --write`** once, so Blind Replay can show the model's call.
 3. Set env vars below on each service.
-4. Run **`npm run seed`** once if the DB is empty (not required on every deploy — `entrypoint.sh` does not seed).
+4. Do not seed production: `npm run seed` creates demo accounts with a public password and refuses when `NODE_ENV=production`. `entrypoint.sh` creates the Tribe channels but no stocks.
 
 ### GitHub Actions secrets (optional CD)
 
@@ -300,7 +276,6 @@ cd gen-ai-service && pytest test_health.py -v
 | `RENDER_SERVICE_ID_API` | core-api service ID |
 | `RENDER_SERVICE_ID_ML` | ml-service service ID |
 | `RENDER_SERVICE_ID_GENAI` | gen-ai-service service ID |
-| `VITE_SENTRY_DSN` | Frontend error reporting |
 
 ---
 
@@ -316,14 +291,16 @@ cd gen-ai-service && pytest test_health.py -v
 | `CORS_ORIGIN` | Yes | `https://fin-social-eight.vercel.app` (comma-separated if several) |
 | `ML_SERVICE_URL` | Yes | Public Render ML URL |
 | `GEN_AI_SERVICE_URL` | Yes | Public Render Gen-AI URL (not `localhost`); FinBot proxy |
-| `NEWSAPI_KEY` | Recommended | Live news feed |
+| `NEWSAPI_KEY` | Optional | Headlines for the market date. NewsAPI's free plan is for development only and reaches back about a month, so it may return none |
+| `METRICS_TOKEN` | No | `GET /metrics` needs it as a bearer token; unset, the route returns 404. |
+| `INTERNAL_SERVICE_KEY` | Recommended | Same value on core-api, gen-ai and ml. Set it on core-api first, then the two services; while unset on a service, its POST routes are open. |
 
 ### gen-ai-service
 
 | Variable | Required |
 |----------|----------|
-| `DATABASE_URL` | Yes |
 | `GEMINI_API_KEY` | Yes for real AI |
+| `INTERNAL_SERVICE_KEY` | Recommended (see core-api) |
 | `GEMINI_MODEL` | Primary model (default `gemini-3-flash-preview`) |
 | `GEMINI_MODEL_FALLBACKS` | Comma-separated backup (default `gemini-3.1-flash-lite`) |
 
@@ -332,10 +309,8 @@ cd gen-ai-service && pytest test_health.py -v
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `DATABASE_URL` | Yes | For DB-backed feature engineering and training |
-| `ML_BUY_BIAS` | No | Nudge bias added to `buy_prob` before argmax (default `0.04`). Increase to show more BUY signals; decrease for stricter calls. |
-| `ML_LABEL_THRESHOLD` | No | Forward-return threshold for BUY label (default `0.015` = 1.5%). |
-| `ML_LABEL_SELL_THRESHOLD` | No | Forward-return threshold for SELL label (default `-0.015`). |
 | `DISABLE_FINBERT` | No | Set `1` on 512MB Render instances. |
+| `INTERNAL_SERVICE_KEY` | Recommended | Same value as on core-api. |
 
 ### Vercel client
 
@@ -358,13 +333,10 @@ See each service’s `.env.example` for the full list.
 | Signals never update | Redis + core-api workers running; `ML_SERVICE_URL` reachable. |
 | Socket.IO fails on Vercel | Set `VITE_BACKEND_URL` to Render API; do not rely on `/socket.io` rewrite. |
 | Charts flat / Hindsight empty | Run `npm run import-history`. |
-| ML always heuristic | Retrain model; confirm `/ml/health` shows `model_version: 5, model_loaded: true`. |
-| Probability tooltip missing | Run `POST /api/feed/signals/refresh` — old Signal rows predate `buyProb`/`holdProb`/`sellProb` columns. |
 | Leaderboard click does nothing | Hard refresh once (stale dashboard cache); ensure API returns `userId` on each row; client links use `userId` or `user.id`. |
 | Profile holding opens stock list only | Restart core-api after profile API change; holdings need `stock.ticker` (fallback: `displayTicker.NS`). |
 | Wrong password sends you to landing | Deploy latest client (`skipAuthRedirect` on `/auth/login` and `/auth/register`). |
 | Logout lands on `/auth` | Deploy latest client — logout and protected-route redirect go to `/`. |
-| Landing deck scroll stuck | Hard refresh; ensure you are on latest client build. |
 
 ---
 
@@ -382,10 +354,10 @@ FinSocial is not affiliated with, sponsored by, or endorsed by TradingView. Trad
 ### Other notable libraries
 
 - [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/)
-- [Three.js](https://threejs.org/) / [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) — landing hero 3D scene
+- [Inter](https://github.com/rsms/inter) and [Archivo](https://github.com/Omnibus-Type/Archivo) fonts, SIL Open Font License (copies in `client/public/fonts/`)
 - [Recharts](https://recharts.org/) — portfolio analytics charts
 - [Socket.IO](https://socket.io/) — real-time Tribe and notifications
-- Market data via [Yahoo Finance](https://finance.yahoo.com/) and optional [Alpha Vantage](https://www.alphavantage.co/)
+- Market data via [Yahoo Finance](https://finance.yahoo.com/)
 
 ---
 

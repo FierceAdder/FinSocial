@@ -18,7 +18,7 @@ RUN if [ "$INSTALL_NLP" = "true" ]; then \
 
 COPY . .
 
-# Model ships in repo (models/xgboost_stock_model.pkl). Train locally, do not train at image build (OOM on Render).
+# Model ships in the repo (models/model.json). Retrain with train_model.py, then rebuild.
 ENV DISABLE_FINBERT=1
 ENV PYTHONUNBUFFERED=1
 

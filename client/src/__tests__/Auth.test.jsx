@@ -52,6 +52,13 @@ describe('Auth Page', () => {
     expect(screen.getByPlaceholderText(/^ashmit$/i)).toBeTruthy();
   });
 
+  it('opens on Register for /auth?tab=register, the landing page sign-up link', () => {
+    window.history.pushState({}, '', '/auth?tab=register');
+    renderAuth();
+    expect(screen.getByPlaceholderText(/^ashmit$/i)).toBeTruthy();
+    window.history.pushState({}, '', '/');
+  });
+
   it('renders FinSocial branding', () => {
     renderAuth();
     expect(screen.getAllByText(/finsocial/i).length).toBeGreaterThan(0);
@@ -85,5 +92,35 @@ describe('Auth Page', () => {
     expect(input).toHaveAttribute('type', 'text');
     fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(input).toHaveAttribute('type', 'password');
+  });
+
+  const openRegister = () => fireEvent.click(
+    screen.getAllByRole('button', { name: /^create account$/i }).find((b) => b.classList.contains('auth-tab')),
+  );
+
+  it('has no controls that do nothing', () => {
+    renderAuth();
+    expect(screen.queryByText(/google|github|forgot password|remember me|continue with/i)).toBeNull();
+  });
+
+  it('states the password rule before submit', () => {
+    renderAuth();
+    openRegister();
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 8 characters.');
+  });
+
+  it('shows a server error at its field', async () => {
+    const apiClient = (await import('../api/client')).default;
+    apiClient.post.mockRejectedValueOnce({
+      response: { data: { error: 'Email already exists', field: 'email' } },
+    });
+    renderAuth();
+    openRegister();
+    fireEvent.submit(screen.getByLabelText('Password').closest('form'));
+    await screen.findByText('Email already exists');
+    const email = screen.getByLabelText('Email');
+    expect(email).toHaveAccessibleDescription('Email already exists');
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getAllByText('Email already exists')).toHaveLength(1);
   });
 });

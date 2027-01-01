@@ -1,8 +1,7 @@
-const axios = require('axios');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 
-const { genAiBaseUrl } = require('../utils/serviceUrls');
+const { genAiBaseUrl, internalPost } = require('../utils/serviceUrls');
 const GEN_AI_URL = genAiBaseUrl();
 
 exports.getQuestions = async (req, res) => {
@@ -217,10 +216,14 @@ exports.aiSuggest = async (req, res) => {
     const question = await prisma.forumQuestion.findUnique({ where: { id } });
     if (!question) return res.status(404).json({ error: 'Question not found' });
 
-    const response = await axios.post(`${GEN_AI_URL}/suggest-answer`, {
-      questionTitle: question.title,
-      questionBody: question.body,
-      tags: question.tags,
+    // The AI service refuses more than 2000 characters across all three.
+    const title = question.title.slice(0, 300);
+    const tags = question.tags.slice(0, 10).map((t) => t.slice(0, 40));
+    const room = 2000 - title.length - tags.join('').length;
+    const response = await internalPost(`${GEN_AI_URL}/suggest-answer`, {
+      questionTitle: title,
+      questionBody: question.body.slice(0, room),
+      tags,
     }, { timeout: 30000 });
 
     res.json({ suggestion: response.data.suggestion });

@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
@@ -15,6 +16,7 @@ const Forum = () => {
   const [loading, setLoading] = useState(!isForumListFresh(user?.id));
   const [loadError, setLoadError] = useState(null);
   const [showAskForm, setShowAskForm] = useState(false);
+  const [askError, setAskError] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [newTags, setNewTags] = useState('');
@@ -39,6 +41,7 @@ const Forum = () => {
 
   const handleAskQuestion = async (e) => {
     e.preventDefault();
+    setAskError('');
     try {
       const res = await apiClient.post('/forum', {
         title: newTitle,
@@ -52,8 +55,8 @@ const Forum = () => {
       });
       setShowAskForm(false);
       setNewTitle(''); setNewBody(''); setNewTags('');
-    } catch {
-      alert('Failed to post question. Are you logged in?');
+    } catch (err) {
+      setAskError(err.response?.data?.error || 'Your question was not posted. Try again.');
     }
   };
 
@@ -88,7 +91,7 @@ const Forum = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <div>
           <h1 className="page-title" style={{ marginBottom: 0 }}>Q&A Forum</h1>
-          <p style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Stack Overflow for Indian investors</p>
+          <p style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Ask anything about investing in India</p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowAskForm(!showAskForm)}>
           {showAskForm ? 'Cancel' : '+ Ask Question'}
@@ -113,18 +116,19 @@ const Forum = () => {
               <input className="form-input" type="text" placeholder="Banking, Fundamental, Options"
                 value={newTags} onChange={(e) => setNewTags(e.target.value)} />
             </div>
+            {askError && <p className="form-error" role="alert">{askError}</p>}
             <button className="btn btn-primary" type="submit">Post Question</button>
           </form>
         </div>
       )}
 
-      <div className="forum-layout" style={{ display: 'flex', gap: '24px' }}>
-        <div style={{ flex: 1 }}>
+      <div className="forum-layout">
+        <div className="forum-main">
           {/* Search + Filters */}
           <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
             <input
               className="form-input"
-              style={{ flex: 1, marginBottom: 0 }}
+              style={{ flex: 1, minWidth: '180px', marginBottom: 0 }}
               placeholder="Search questions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -148,11 +152,11 @@ const Forum = () => {
               onClick={() => navigate(`${APP_BASE}/forum/${q.id}`)}>
               <div style={{ display: 'flex', gap: '16px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '48px' }}>
-                  <button className="feed-btn" onClick={(e) => handleVote(q.id, 1, e)}>▲</button>
+                  <button className="feed-btn" aria-label="Vote up" onClick={(e) => handleVote(q.id, 1, e)}><ChevronUp size={18} aria-hidden="true" /></button>
                   <span style={{ fontWeight: 700, fontSize: '1rem' }}>{q.votes || 0}</span>
-                  <button className="feed-btn" onClick={(e) => handleVote(q.id, -1, e)}>▼</button>
+                  <button className="feed-btn" aria-label="Vote down" onClick={(e) => handleVote(q.id, -1, e)}><ChevronDown size={18} aria-hidden="true" /></button>
                   <div className={`answers-count ${q._count?.answers > 0 ? 'has-accepted' : ''}`}>
-                    {q._count?.answers || 0}A
+                    {q._count?.answers || 0} {q._count?.answers === 1 ? 'answer' : 'answers'}
                   </div>
                 </div>
                 <div style={{ flex: 1 }}>
@@ -181,7 +185,7 @@ const Forum = () => {
         </div>
 
         {/* Sidebar */}
-        <div style={{ width: '260px', flexShrink: 0 }}>
+        <div className="forum-side">
           <div className="card" style={{ marginBottom: '16px' }}>
             <h3 style={{ marginBottom: '12px', fontSize: '0.9rem', fontWeight: 700 }}>Popular Tags</h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>

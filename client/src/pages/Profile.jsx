@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { UserCheck, UserPlus, TrendingUp, BarChart2, Award, ArrowLeft, Pencil, X } from 'lucide-react';
+import { UserCheck, UserPlus, TrendingUp, BarChart2, Award, ArrowLeft, Pencil } from 'lucide-react';
 import apiClient from '../api/client';
 import useStore from '../store';
 import { APP_BASE } from '../constants/routes';
+import MentorBadge from '../components/MentorBadge';
+import Modal from '../components/Modal';
+import { rupees } from '../utils/money';
+import Term from '../components/Term';
 
 /* ── helpers ─────────────────────────────────────────── */
 const initials = (u) =>
@@ -36,81 +40,85 @@ function StatPill({ label, value, sub }) {
 
 function FollowListModal({ title, users, loading, onClose, onSelectUser }) {
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card profile-follow-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-follow-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
-          <X size={16} aria-hidden />
-        </button>
-        <h3 id="profile-follow-modal-title" style={{ marginBottom: 16 }}>{title}</h3>
-        {loading ? (
-          <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>Loading…</p>
-        ) : users.length === 0 ? (
-          <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>No one here yet.</p>
-        ) : (
-          <ul className="profile-follow-list">
-            {users.map((u) => (
-              <li key={u.id}>
-                <button
-                  type="button"
-                  className="profile-follow-list-item"
-                  onClick={() => onSelectUser(u.id)}
-                >
-                  <span className="profile-follow-list-av">{initials(u)}</span>
-                  <span className="profile-follow-list-meta">
-                    <strong>{u.firstName} {u.lastName}</strong>
-                    <span className="mono">@{u.username}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <Modal title={title} onClose={onClose} className="profile-follow-modal">
+      {loading ? (
+        <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>Loading…</p>
+      ) : users.length === 0 ? (
+        <p style={{ color: 'var(--text3)', fontSize: '.88rem' }}>No one here yet.</p>
+      ) : (
+        <ul className="profile-follow-list">
+          {users.map((u) => (
+            <li key={u.id}>
+              <button
+                type="button"
+                className="profile-follow-list-item"
+                onClick={() => onSelectUser(u.id)}
+              >
+                <span className="profile-follow-list-av">{initials(u)}</span>
+                <span className="profile-follow-list-meta">
+                  <strong>{u.firstName} {u.lastName}</strong>
+                  <span className="mono">@{u.username}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
 
 function BioEditModal({ bio, saving, onClose, onChange, onSave }) {
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card profile-bio-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-bio-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
-          <X size={16} aria-hidden />
+    <Modal title="Edit about" onClose={onClose} className="profile-bio-modal">
+      <p style={{ fontSize: '.8rem', color: 'var(--text3)', marginBottom: 12 }}>
+        Tell others how you trade. Max 500 characters.
+      </p>
+      <textarea
+        className="form-input profile-bio-textarea"
+        rows={5}
+        maxLength={500}
+        value={bio}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="e.g. Swing trader focused on NSE large-caps…"
+      />
+      <div className="profile-bio-modal-footer">
+        <span className="mono" style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
+          {bio.length}/500
+        </span>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={onSave}>
+          {saving ? 'Saving…' : 'Save'}
         </button>
-        <h3 id="profile-bio-modal-title" style={{ marginBottom: 12 }}>Edit about</h3>
-        <p style={{ fontSize: '.8rem', color: 'var(--text3)', marginBottom: 12 }}>
-          Tell others how you trade. Max 500 characters.
-        </p>
-        <textarea
-          className="form-input profile-bio-textarea"
-          rows={5}
-          maxLength={500}
-          value={bio}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="e.g. Swing trader focused on NSE large-caps…"
-        />
-        <div className="profile-bio-modal-footer">
-          <span className="mono" style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
-            {bio.length}/500
-          </span>
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={onSave}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
+  );
+}
+
+function ReplayCard({ record, isOwnProfile }) {
+  const who = isOwnProfile ? 'You have' : 'This player has';
+  let body;
+  if (!record) body = <p>We could not load this record.</p>;
+  else if (record.hitRate == null) {
+    const left = 20 - record.n;
+    body = (
+      <p>
+        {who} made {record.n} {record.n === 1 ? 'call' : 'calls'}. The score shows after {left} more.
+      </p>
+    );
+  } else {
+    body = (
+      <div className="profile-stats-row">
+        <StatPill label="Right" value={`${Math.round(record.hitRate * 100)}%`} sub={`${record.correct} of ${record.n} calls`} />
+        <StatPill label="Calls" value={record.n} />
+        <StatPill label={<Term id="baseline">Baseline</Term>} value={`${Math.round(record.baseline * 100)}%`} sub="Always giving the most common answer" />
+      </div>
+    );
+  }
+  return (
+    <section className="profile-replay">
+      <h2 className="profile-section-title"><Term id="blind-replay">Blind Replay</Term> record (all time)</h2>
+      {body}
+    </section>
   );
 }
 
@@ -307,11 +315,10 @@ const Profile = () => {
           <div className="profile-hero-info">
             <div className="profile-hero-name">
               {fullName}
-              {isVerified && (
-                <span className="verified-badge" title={verifiedReason || 'Verified Trader'}>✓</span>
-              )}
+              {isVerified && <MentorBadge plain={Boolean(verifiedReason)} />}
             </div>
             <div className="profile-hero-username">@{username}</div>
+            {isVerified && verifiedReason && <p className="mentor-reason">Mentor: {verifiedReason}</p>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className={`badge ${levelColor(experienceLevel)}`}>
                 {levelLabel(experienceLevel)}
@@ -353,29 +360,32 @@ const Profile = () => {
         )}
       </div>
 
+      <ReplayCard record={stats?.replay} isOwnProfile={isOwnProfile} />
+
+      <h2 className="profile-section-title"><Term id="paper-trading">Practice trading</Term> (does not count towards the leaderboard)</h2>
       <div className="profile-stats-row">
         <StatPill
-          label="All-time Return"
-          value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '—'}
-          sub={returnsPct != null ? (returnsPct >= 0 ? '▲ Profitable' : '▼ In loss') : 'No data yet'}
+          label={<><Term id="pnl">Profit or loss</Term> on shares held</>}
+          value={returnsPct != null ? `${returnsPct >= 0 ? '+' : ''}${returnsPct.toFixed(2)}%` : '-'}
+          sub={returnsPct != null ? (returnsPct >= 0 ? 'Not losing' : 'Losing money') : 'No data yet'}
         />
         <StatPill
-          label="Win Ratio"
-          value={winRatioPct != null ? `${winRatioPct}%` : '—'}
+          label="Sales made at a profit"
+          value={winRatioPct != null ? `${winRatioPct}%` : '-'}
           sub={
             closedSellCount > 0
-              ? `${closedSellCount} closed sell${closedSellCount !== 1 ? 's' : ''}`
-              : 'No closed sells yet'
+              ? `Out of ${closedSellCount} sale${closedSellCount !== 1 ? 's' : ''}`
+              : 'No sales yet'
           }
         />
         <StatPill
-          label="Total Trades"
+          label="Trades made"
           value={tradeCount}
         />
         {portfolioValue != null && (
           <StatPill
-            label="Portfolio Value"
-            value={`₹${(portfolioValue / 100000).toFixed(1)}L`}
+            label="Cash and shares"
+            value={rupees(portfolioValue)}
           />
         )}
       </div>
@@ -414,14 +424,15 @@ const Profile = () => {
         <div className="card">
           <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <BarChart2 size={15} />
-            Current Holdings
+            <span>Shares in the <Term id="portfolio">portfolio</Term></span>
             <span style={{ fontSize: '.72rem', color: 'var(--text3)', fontWeight: 400 }}>
-              ({publicHoldings.length} position{publicHoldings.length !== 1 ? 's' : ''})
+              ({publicHoldings.length} compan{publicHoldings.length !== 1 ? 'ies' : 'y'})
             </span>
           </div>
           <div className="profile-holdings-grid">
             {publicHoldings.map((h) => {
-              const pnlPct = h.averageCost > 0
+              const hasPrice = h.stock.price > 0;
+              const pnlPct = hasPrice && h.averageCost > 0
                 ? ((h.stock.price - h.averageCost) / h.averageCost) * 100
                 : 0;
               const stockTicker = holdingStockTicker(h.stock);
@@ -440,9 +451,13 @@ const Profile = () => {
                 >
                   <div className="profile-holding-ticker mono">{h.stock.displayTicker}</div>
                   <div className="profile-holding-qty">{h.totalQuantity} shares</div>
-                  <div className={`profile-holding-pnl mono ${pnlPct >= 0 ? 'positive' : 'negative'}`}>
-                    {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%
-                  </div>
+                  {hasPrice ? (
+                    <div className={`profile-holding-pnl mono ${pnlPct >= 0 ? 'positive' : 'negative'}`}>
+                      {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%
+                    </div>
+                  ) : (
+                    <div className="profile-holding-pnl">No price yet</div>
+                  )}
                 </div>
               );
             })}
@@ -453,7 +468,7 @@ const Profile = () => {
       {publicHoldings.length === 0 && tradeCount === 0 && (
         <div className="card" style={{ textAlign: 'center', padding: '32px 24px', color: 'var(--text3)' }}>
           <TrendingUp size={32} style={{ margin: '0 auto 12px', opacity: .3 }} />
-          <div style={{ fontSize: '.9rem' }}>No trading activity yet</div>
+          <div style={{ fontSize: '.9rem' }}>No trades yet</div>
         </div>
       )}
     </div>

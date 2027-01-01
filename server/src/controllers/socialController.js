@@ -1,6 +1,7 @@
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
 const { buildUserTradingStats } = require('../utils/userStats');
+const { recordFor } = require('../services/standings');
 
 const PUBLIC_USER_SELECT = {
   id: true,
@@ -94,6 +95,7 @@ exports.getUserStats = async (req, res) => {
         userId: user.id,
         period: 'alltime',
         ...live,
+        replay: await recordFor(user.id),
       },
       isFollowing: !!followRow,
     });
@@ -176,7 +178,10 @@ exports.getUserProfile = async (req, res) => {
         avatarUrl: true, bio: true, mentorBio: true, experienceLevel: true,
         isVerified: true, verifiedReason: true, createdAt: true,
         _count: { select: { followers: true, following: true, trades: true } },
-        holdings: { include: { stock: { select: { ticker: true, displayTicker: true, price: true } } } },
+        // Holdings show exact positions, so only the owner gets them.
+        ...(req.user?.userId === userId && {
+          holdings: { include: { stock: { select: { ticker: true, displayTicker: true, price: true } } } },
+        }),
       }
     });
 

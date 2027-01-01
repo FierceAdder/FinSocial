@@ -12,15 +12,13 @@ import {
 import {
   toLwcCandles,
   toLwcVolume,
-  createIstTimeFormatter,
-  createIstTickMarkFormatter,
 } from '../utils/lwcData';
+import { cssColor, useTheme } from '../utils/theme';
+import './visuals.css';
 
-const istTimeFormatter = createIstTimeFormatter();
-const istTickMarkFormatter = createIstTickMarkFormatter();
-
-const UP = '#16a34a';
-const DOWN = '#dc2626';
+const price = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const day = (time) => new Date(typeof time === 'number' ? time * 1000 : typeof time === 'string' ? time : Date.UTC(time.year, time.month - 1, time.day))
+  .toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function linePoints(candles) {
   return candles.map((c) => ({ time: c.time, value: c.close }));
@@ -31,7 +29,6 @@ export default function MarketChart({
   height = 300,
   chartType = 'candle',
   showVolume = true,
-  interval = '1d',
   chartKey = '',
   markIndex = -1,
   markLabel = 'Trade',
@@ -42,6 +39,9 @@ export default function MarketChart({
   const mainRef = useRef(null);
   const volRef = useRef(null);
   const markersRef = useRef(null);
+  const readoutRef = useRef(null);
+  const drawnRef = useRef(null);
+  const theme = useTheme();
 
   useEffect(() => {
     const el = containerRef.current;
@@ -52,28 +52,26 @@ export default function MarketChart({
       height,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#6b7280',
+        textColor: cssColor('--text2') || '#495057',
+        fontFamily: 'Inter, sans-serif',
         fontSize: compact ? 10 : 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: 'rgba(0,0,0,0.04)' },
-        horzLines: { color: 'rgba(0,0,0,0.06)' },
+        vertLines: { visible: false },
+        horzLines: { color: cssColor('--border') || '#e2e5e8' },
       },
       rightPriceScale: {
         borderVisible: false,
       },
       timeScale: {
         borderVisible: false,
-        timeVisible: interval === 'intraday',
-        secondsVisible: false,
-        tickMarkMaxCharacterLength: interval === 'intraday' ? 5 : undefined,
-        tickMarkFormatter: interval === 'intraday' ? istTickMarkFormatter : undefined,
       },
-      localization: interval === 'intraday' ? {
-        timeFormatter: istTimeFormatter,
-      } : {},
-      crosshair: { mode: 1 },
+      crosshair: {
+        mode: 1,
+        vertLine: { color: cssColor('--text3') || '#697077', labelBackgroundColor: '#34373d' },
+        horzLine: { color: cssColor('--text3') || '#697077', labelBackgroundColor: '#34373d' },
+      },
     });
 
     chartRef.current = chart;
@@ -96,26 +94,12 @@ export default function MarketChart({
       volRef.current = null;
       markersRef.current = null;
     };
-  }, [height, compact, interval]);
-
-  useEffect(() => {
-    if (!chartRef.current) return;
-    chartRef.current.applyOptions({
-      timeScale: {
-        timeVisible: interval === 'intraday',
-        secondsVisible: false,
-        tickMarkMaxCharacterLength: interval === 'intraday' ? 5 : undefined,
-        tickMarkFormatter: interval === 'intraday' ? istTickMarkFormatter : undefined,
-      },
-      localization: interval === 'intraday' ? {
-        timeFormatter: istTimeFormatter,
-      } : {},
-    });
-  }, [interval]);
+    // A canvas cannot read CSS variables, so a theme change draws the chart again.
+  }, [height, compact, theme]);
 
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart) return undefined;
 
     if (mainRef.current) {
       try {
@@ -138,39 +122,47 @@ export default function MarketChart({
       markersRef.current = null;
     }
 
-    const candles = toLwcCandles(data, interval);
-    if (!candles.length) return;
+    const candles = toLwcCandles(data);
+    if (!candles.length) return undefined;
 
     const bottomMargin = showVolume ? 0.28 : 0.08;
     chart.priceScale('right').applyOptions({
-      scaleMargins: { top: 0.06, bottom: bottomMargin },
+      scaleMargins: { top: 0.1, bottom: bottomMargin },
     });
 
     let main;
+    const UP = cssColor('--green') || '#15803d';
+    const DOWN = cssColor('--red') || '#c81e1e';
+    const LINE = cssColor('--blue') || '#2563eb';
     const line = linePoints(candles);
+
+    const last = candles[candles.length - 1];
+    const priceLineColor = cssColor(last.close >= last.open ? '--green-fill' : '--red-fill') || '#111';
 
     if (chartType === 'bar') {
       main = chart.addSeries(BarSeries, {
+        priceLineColor,
         upColor: UP,
         downColor: DOWN,
       });
       main.setData(candles);
     } else if (chartType === 'line') {
       main = chart.addSeries(LineSeries, {
-        color: '#2563eb',
+        color: LINE,
         lineWidth: 2,
       });
       main.setData(line);
     } else if (chartType === 'area') {
       main = chart.addSeries(AreaSeries, {
-        lineColor: '#2563eb',
-        topColor: 'rgba(37,99,235,0.35)',
-        bottomColor: 'rgba(37,99,235,0.02)',
+        lineColor: LINE,
+        topColor: `${LINE}55`,
+        bottomColor: `${LINE}05`,
         lineWidth: 2,
       });
       main.setData(line);
     } else {
       main = chart.addSeries(CandlestickSeries, {
+        priceLineColor,
         upColor: UP,
         downColor: DOWN,
         borderUpColor: UP,
@@ -187,11 +179,13 @@ export default function MarketChart({
       const vol = chart.addSeries(HistogramSeries, {
         priceFormat: { type: 'volume' },
         priceScaleId: 'volume',
+        lastValueVisible: false,
+        priceLineVisible: false,
       });
       chart.priceScale('volume').applyOptions({
         scaleMargins: { top: 0.82, bottom: 0 },
       });
-      vol.setData(toLwcVolume(data, interval));
+      vol.setData(toLwcVolume(data));
       volRef.current = vol;
     }
 
@@ -200,7 +194,7 @@ export default function MarketChart({
         {
           time: candles[markIndex].time,
           position: 'aboveBar',
-          color: '#dc2626',
+          color: cssColor('--text') || '#111',
           shape: 'arrowDown',
           text: markLabel,
         },
@@ -209,9 +203,31 @@ export default function MarketChart({
     }
 
     chart.timeScale().fitContent();
-  }, [data, chartType, showVolume, interval, chartKey, markIndex, markLabel]);
 
-  const candles = toLwcCandles(data, interval);
+    // The day under the pointer, or the last one. Written straight to the page: it changes on every move.
+    const show = (c) => {
+      if (!readoutRef.current || !c) return;
+      const up = c.close >= c.open;
+      readoutRef.current.innerHTML = `<b>${day(c.time)}</b><span>Open <b>${price.format(c.open)}</b></span><span>High <b>${price.format(c.high)}</b></span>`
+        + `<span>Low <b>${price.format(c.low)}</b></span><span>Close <b class="${up ? 'positive' : 'negative'}">${price.format(c.close)}</b></span>`;
+    };
+    show(last);
+    const onMove = (e) => show(e.logical == null ? last : candles[Math.max(0, Math.min(Math.round(e.logical), candles.length - 1))]);
+    chart.subscribeCrosshairMove(onMove);
+
+    // A new share or range is drawn from left to right. A theme change is not.
+    if (drawnRef.current !== chartKey && window.matchMedia && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      containerRef.current.animate?.(
+        [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+        { duration: 900, easing: 'cubic-bezier(.65,0,.35,1)' },
+      );
+    }
+    drawnRef.current = chartKey;
+    return () => chart.unsubscribeCrosshairMove(onMove);
+    // height and compact recreate the chart above, so the series must be drawn again.
+  }, [data, chartType, showVolume, chartKey, markIndex, markLabel, height, compact, theme]);
+
+  const candles = toLwcCandles(data);
 
   if (!candles.length) {
     return (
@@ -225,10 +241,15 @@ export default function MarketChart({
           fontSize: '0.85rem',
         }}
       >
-        No OHLC history to chart
+        No price history to chart
       </div>
     );
   }
 
-  return <div ref={containerRef} style={{ width: '100%', height }} />;
+  return (
+    <div className="chart-wrap" style={{ height }}>
+      <div className="chart-readout" ref={readoutRef} aria-hidden="true" />
+      <div ref={containerRef} style={{ width: '100%', height }} />
+    </div>
+  );
 }

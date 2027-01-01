@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import apiClient from '../api/client';
+import Modal from './Modal';
+import Term from './Term';
 
 const PriceAlertModal = ({ stock, onClose, onCreated }) => {
   const [targetPrice, setTargetPrice] = useState(
@@ -36,85 +38,82 @@ const PriceAlertModal = ({ stock, onClose, onCreated }) => {
       : 'Notify when price falls to or below your target';
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-        <button type="button" className="modal-close" onClick={onClose}>✕</button>
-        <h3 style={{ marginBottom: '8px' }}>Price alert — {stock.displayTicker}</h3>
-        <p style={{ fontSize: '0.82rem', color: 'var(--text2)', marginBottom: '16px' }}>
-          Current price: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
-          Alerts check on quote refresh (~every 5 min). You will get an in-app notification and email.
-        </p>
+    <Modal title={`Price alert for ${stock.displayTicker}`} onClose={onClose} className="price-alert-modal">
+      <p style={{ fontSize: '0.82rem', color: 'var(--text2)', marginBottom: '16px' }}>
+        Last price, on the <Term id="market-date">market date</Term>: <span className="mono">₹{stock.price?.toFixed(2)}</span>.
+        We check alerts once for each new day of prices. You will get a message in the app and by email.
+      </p>
 
-        {error && (
-          <div style={{ color: 'var(--red)', marginBottom: '12px', fontSize: '0.85rem' }}>{error}</div>
-        )}
+      {error && (
+        <div role="alert" style={{ color: 'var(--red)', marginBottom: '12px', fontSize: '0.85rem' }}>{error}</div>
+      )}
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">Target price (₹)</label>
-            <input
-              className="form-input"
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={targetPrice}
-              onChange={(e) => setTargetPrice(e.target.value)}
-              required
-            />
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="alert-price">Target price (₹)</label>
+          <input
+            id="alert-price"
+            className="form-input"
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={targetPrice}
+            onChange={(e) => setTargetPrice(e.target.value)}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">Tell me when the price is</label>
+          <div className="trade-tabs">
+            <button
+              type="button"
+              className={`trade-tab ${direction === 'ABOVE' ? 'active' : ''}`}
+              onClick={() => setDirection('ABOVE')}
+            >
+              At or above
+            </button>
+            <button
+              type="button"
+              className={`trade-tab ${direction === 'BELOW' ? 'active' : ''}`}
+              onClick={() => setDirection('BELOW')}
+            >
+              At or below
+            </button>
           </div>
+          <p style={{ fontSize: '0.75rem', color: 'var(--text3)', marginTop: '6px' }}>{dirHint}</p>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Condition</label>
-            <div className="trade-tabs">
-              <button
-                type="button"
-                className={`trade-tab ${direction === 'ABOVE' ? 'active' : ''}`}
-                onClick={() => setDirection('ABOVE')}
-              >
-                At or above
-              </button>
-              <button
-                type="button"
-                className={`trade-tab ${direction === 'BELOW' ? 'active' : ''}`}
-                onClick={() => setDirection('BELOW')}
-              >
-                At or below
-              </button>
-            </div>
-            <p style={{ fontSize: '0.75rem', color: 'var(--text3)', marginTop: '6px' }}>{dirHint}</p>
+        <div className="form-group">
+          <label className="form-label">How often</label>
+          <div className="trade-tabs">
+            <button
+              type="button"
+              className={`trade-tab ${frequency === 'ONCE' ? 'active' : ''}`}
+              onClick={() => setFrequency('ONCE')}
+            >
+              Once
+            </button>
+            <button
+              type="button"
+              className={`trade-tab ${frequency === 'EVERY' ? 'active' : ''}`}
+              onClick={() => setFrequency('EVERY')}
+            >
+              Every time
+            </button>
           </div>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Frequency</label>
-            <div className="trade-tabs">
-              <button
-                type="button"
-                className={`trade-tab ${frequency === 'ONCE' ? 'active' : ''}`}
-                onClick={() => setFrequency('ONCE')}
-              >
-                Once
-              </button>
-              <button
-                type="button"
-                className={`trade-tab ${frequency === 'EVERY' ? 'active' : ''}`}
-                onClick={() => setFrequency('EVERY')}
-              >
-                Every time
-              </button>
-            </div>
-          </div>
-
-          <button
-            className="btn btn-primary"
-            style={{ width: '100%', marginTop: '8px' }}
-            type="submit"
-            disabled={loading}
-          >
-            {loading ? 'Saving...' : 'Create alert'}
-          </button>
-        </form>
-      </div>
-    </div>
+        <button
+          className="btn btn-primary"
+          style={{ width: '100%', marginTop: '8px' }}
+          type="submit"
+          disabled={loading}
+        >
+          {loading ? 'Saving...' : 'Create alert'}
+        </button>
+      </form>
+    </Modal>
   );
 };
 

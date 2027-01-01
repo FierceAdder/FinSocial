@@ -9,19 +9,15 @@ const emptyCache = () => ({
     fetchedAt: 0,
     chartStockOptions: [],
     trendingTickers: [],
-    topStock: null,
+    market: [],
     chartTicker: null,
     portfolioStats: null,
-    feedItems: [],
     chartBaseHistory: [],
-    chart1dHistory: [],
-    chartInterval: '1d',
     chartRange: '2y',
     signals: [],
     signalStats: null,
     signalsReady: false,
     newsArticles: [],
-    leaderboardData: {},
   },
   stocks: {
     listFetchedAt: 0,
@@ -88,8 +84,6 @@ export function setCachedChartForTicker(ticker, data) {
       ...cache.chartByTicker,
       [ticker]: {
         base: data.base ?? [],
-        intraday: data.intraday ?? [],
-        interval: data.interval ?? '1d',
       },
     },
   };
@@ -102,22 +96,14 @@ export function resolveCachedChart(ticker) {
   if (fromTicker?.base?.length) return fromTicker;
   const h = cache.home;
   if (h.chartTicker === ticker && h.chartBaseHistory?.length) {
-    return {
-      base: h.chartBaseHistory,
-      intraday: h.chart1dHistory ?? [],
-      interval: h.chartInterval || '1d',
-    };
+    return { base: h.chartBaseHistory };
   }
   return fromTicker || null;
 }
 
 function syncHomeChartToTicker(ticker, partial) {
   if (!ticker || !partial.chartBaseHistory?.length) return;
-  setCachedChartForTicker(ticker, {
-    base: partial.chartBaseHistory,
-    intraday: partial.chart1dHistory ?? cache.chartByTicker[ticker]?.intraday ?? [],
-    interval: partial.chartInterval ?? cache.home.chartInterval ?? '1d',
-  });
+  setCachedChartForTicker(ticker, { base: partial.chartBaseHistory });
 }
 
 // —— Home (dashboard) ——
@@ -135,9 +121,6 @@ export function setHomeCache(partial) {
       ...cache.home,
       ...partial,
       fetchedAt: partial.fetchedAt ?? Date.now(),
-      leaderboardData: partial.leaderboardData
-        ? { ...cache.home.leaderboardData, ...partial.leaderboardData }
-        : cache.home.leaderboardData,
     },
   };
   if (partial.chartBaseHistory?.length && chartTicker) {
@@ -155,19 +138,15 @@ export function homeCacheSnapshot() {
   return {
     chartStockOptions: h.chartStockOptions,
     trendingTickers: h.trendingTickers,
-    topStock: h.topStock,
+    market: h.market,
     chartTicker: h.chartTicker,
     portfolioStats: h.portfolioStats,
-    feedItems: h.feedItems,
     chartBaseHistory: h.chartBaseHistory,
-    chart1dHistory: h.chart1dHistory,
-    chartInterval: h.chartInterval,
     chartRange: h.chartRange,
     signals: h.signals,
     signalStats: h.signalStats,
     signalsReady: h.signalsReady,
     newsArticles: h.newsArticles,
-    leaderboardData: h.leaderboardData,
   };
 }
 

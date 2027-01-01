@@ -6,7 +6,7 @@ const { requireAuth, optionalAuth } = require('../middleware/auth');
 
 router.get('/mentors', requireAuth, socialController.getMentors);
 router.patch('/users/me/profile', requireAuth, socialController.updateMyProfile);
-router.get('/users/:userId', socialController.getUserProfile);
+router.get('/users/:userId', optionalAuth, socialController.getUserProfile);
 router.get('/users/:userId/stats', optionalAuth, socialController.getUserStats);
 router.get('/users/:userId/followers', socialController.getUserFollowers);
 router.get('/users/:userId/following', socialController.getUserFollowing);
